@@ -24,8 +24,15 @@
 | `prediction_error` | 本 tick 预测误差 |
 | `mean_energy` | 存活神经元平均能量 |
 | `ready_events` | 就绪事件数（两引擎均可提供） |
-| `rule_count` | 可选，`AutoLearner` 注入 |
-| `prediction_accuracy` | 可选，`AutoLearner` 注入 |
+| `rule_count` | 可选，`AutoLearner` 注入；实际规则条目数（trigram + bigram + 表达式模式表长度） |
+| `prediction_accuracy` | 可选，当前奖励策略的累计命中率；默认 `use_arithmetic_prior=False` 时等于 `rule_accuracy` |
+| `rule_accuracy` | 可选，纯学习规则（trigram/bigram 推理，不含算术先验）累计命中率 |
+| `rule_coverage` | 可选，纯学习规则给出非 `-1` 预测的样本占比 |
+| `prior_accuracy` | 可选，仅内置硬编码单位数加减乘先验的累计命中率（对照用） |
+| `combined_accuracy` | 可选，旧混合口径（先验优先 + 规则回退）累计命中率（对照用） |
+
+> 上述准确率口径统一分母：均为**所有满足记忆长度 ≥ 4 的参与评估样本位数**（`total_predictions`），
+> 包含模型未给出预测（输出 `-1`）的样本，避免只统计有把握样本造成虚高。
 
 ## 2) EngineSummary（引擎统一摘要）
 
@@ -56,9 +63,13 @@
   "metrics": {...},
   "learning": {...},
   "trends": {...},
+  "auto_learning": {...},
   "debug": {...}
 }
 ```
+
+- `auto_learning`：仅当传入 `snapshot` 含学习指标时写入，包含 `rule_count` 与上述 5 个准确率/覆盖率字段。
+- `summary` 记录：当 `log_summary(..., learn_summary=...)` 提供学习汇总时，包含顶层 `learning_summary` 字段（含 `rule_count`、`trigram_rules`、`bigram_rules`、`pattern_rules`、`total_predictions`、`correct_predictions`、`use_arithmetic_prior` 及各口径准确率）。
 
 ### 3.1 `metrics` 字段
 

@@ -314,3 +314,30 @@ def test_log_tick_writes_json_payload() -> None:
     assert payload["message"] == "step done"
     assert payload["alive"] == 3
     assert payload["spikes"] == 5
+
+
+def test_learning_metrics_persisted_to_jsonl(tmp_path, ring_network_factory) -> None:
+    """snapshot 中的学习指标写入 run.jsonl 的 auto_learning 与 summary 的 learning_summary。"""
+    net = ring_network_factory(n=4, max_neurons=20, energy_cap=5.0)
+    observer = NetworkObserver(net)
+    path = tmp_path / "run.jsonl"
+    logger = ObservabilityLogger(path)
+
+    snapshot = net.tick(1)
+    snapshot["rule_count"] = 7
+    snapshot["prediction_accuracy"] = 0.5
+    snapshot["rule_accuracy"] = 0.25
+    snapshot["rule_coverage"] = 0.5
+    snapshot["prior_accuracy"] = 1.0
+    snapshot["combined_accuracy"] = 1.0
+    logger.log_tick(observer, 1, snapshot)
+    learn_summary = {"rule_count": 7, "rule_accuracy": 0.25, "prior_accuracy": 1.0}
+    logger.log_summary(1, observer.get_network_metrics(1), learn_summary=learn_summary)
+    logger.close()
+
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert len(lines) == 2
+    assert lines[0]["auto_learning"]["rule_accuracy"] == 0.25
+    assert lines[0]["auto_learning"]["prior_accuracy"] == 1.0
+    assert lines[0]["auto_learning"]["rule_count"] == 7
+    assert lines[1]["learning_summary"] == learn_summary

@@ -27,6 +27,10 @@ class TickSnapshot(TypedDict, total=False):
     # 学习引擎指标（可选，由 AutoLearner 在 tick() 调用后注入）
     rule_count: int
     prediction_accuracy: float
+    rule_accuracy: float
+    rule_coverage: float
+    prior_accuracy: float
+    combined_accuracy: float
 
 
 class EngineSummary(TypedDict, total=False):

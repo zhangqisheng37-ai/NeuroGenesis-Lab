@@ -564,3 +564,188 @@ class TestAutoLearnerWithMultipleExpressions:
         summary = auto.get_summary()
         # 多表达式学习后规则数应非负
         assert summary["rule_count"] >= 0
+
+
+# ======================================================================
+# 准确率口径拆分与真 LRU 淘汰回归测试
+# ======================================================================
+
+
+class TestRuleAccuracySplit:
+    """算术先验与纯学习规则分离测试"""
+
+    @staticmethod
+    def _composer_with_unrelated_rule():
+        from neurogenesis_lab.learning import RuleComposer
+
+        store = RuleStore(bigram_support={(999, 888): 5})
+        store.trigram_total = 0
+        store.bigram_total = 5
+        return RuleComposer(store=store)
+
+    def test_rule_only_bypasses_arithmetic_prior(self):
+        from neurogenesis_lab.learning import RuleComposer
+
+        composer = RuleComposer(store=RuleStore())
+        query = [ord("1"), ord("+"), ord("2"), ord("="), -1]
+
+        legacy = composer.apply(query, missing_token=-1)
+        pure_rule = composer.apply_rule_based(query, missing_token=-1)
+        no_prior = composer.apply(query, missing_token=-1, use_arithmetic_prior=False)
+
+        assert legacy[-1] == ord("3")
+        assert pure_rule == query
+        assert no_prior == query
+
+    def test_default_autolearn_does_not_reward_hardcoded_arithmetic(self):
+        """无匹配 N-gram 规则时，内置算术先验算对不应产生奖励或计入主准确率"""
+        from neurogenesis_lab.learning import RuleComposer
+
+        network = _make_network(n=1)
+        neuron = next(iter(network.neurons.values()))
+        neuron.energy = 1.0
+        neuron.prediction_hits = 0
+        neuron.mem.clear()
+        for tok in [ord("1"), ord("+"), ord("2"), ord("="), ord("3")]:
+            neuron.mem.append(Event(token_id=tok, t=0, src_id="ext", meta={}))
+
+        composer = self._composer_with_unrelated_rule()
+        store = composer.store
+        auto = AutoLearner(
+            discovery=RuleDiscovery(min_support=1),
+            learn_interval=100,
+            prediction_reward=0.5,
+        )
+        auto.store = store
+        auto.rule_count = 1
+
+        # 直接走内部评估（确保单一样本且规则库不被覆盖）
+        auto._evaluate_predictions(network)
+
+        summary = auto.get_summary()
+        assert summary["total_predictions"] == 1
+        assert summary["correct_predictions"] == 0
+        assert summary["prediction_accuracy"] == 0.0
+        assert summary["rule_accuracy"] == 0.0
+        assert summary["rule_coverage"] == 0.0
+        assert summary["prior_accuracy"] == 1.0
+        assert summary["combined_accuracy"] == 1.0
+        assert neuron.energy == 1.0  # 未获奖赏
+        assert neuron.prediction_hits == 0
+
+    def test_opt_in_arithmetic_prior_still_available(self):
+        """显式开启 use_arithmetic_prior 时恢复混合策略奖励，但仍分别记录纯规则口径"""
+        network = _make_network(n=1)
+        neuron = next(iter(network.neurons.values()))
+        neuron.energy = 1.0
+        neuron.prediction_hits = 0
+        neuron.mem.clear()
+        for tok in [ord("1"), ord("+"), ord("2"), ord("="), ord("3")]:
+            neuron.mem.append(Event(token_id=tok, t=0, src_id="ext", meta={}))
+
+        auto = AutoLearner(
+            discovery=RuleDiscovery(min_support=1),
+            learn_interval=100,
+            prediction_reward=0.5,
+            use_arithmetic_prior=True,
+        )
+        auto.store = RuleStore(bigram_support={(999, 888): 5})
+        auto.rule_count = 1
+
+        auto._evaluate_predictions(network)
+        summary = auto.get_summary()
+        assert summary["correct_predictions"] == 1
+        assert summary["prediction_accuracy"] == 1.0
+        assert summary["rule_accuracy"] == 0.0
+        assert summary["prior_accuracy"] == 1.0
+        assert neuron.energy == 1.5
+
+    def test_pure_rule_hit_rewards_neuron(self):
+        """学习到的 bigram 规则命中时，默认模式给予能量奖励并计入覆盖率"""
+        network = _make_network(n=1)
+        neuron = next(iter(network.neurons.values()))
+        neuron.energy = 1.0
+        neuron.mem.clear()
+        for tok in [11, 22, 33, 44, 55]:
+            neuron.mem.append(Event(token_id=tok, t=0, src_id="ext", meta={}))
+
+        auto = AutoLearner(
+            discovery=RuleDiscovery(min_support=1),
+            learn_interval=100,
+            prediction_reward=0.3,
+        )
+        auto.store = RuleStore(bigram_support={(44, 55): 10})
+        auto.rule_count = 1
+
+        auto._evaluate_predictions(network)
+        summary = auto.get_summary()
+        assert summary["rule_accuracy"] == 1.0
+        assert summary["rule_coverage"] == 1.0
+        assert summary["prediction_accuracy"] == 1.0
+        assert neuron.prediction_hits == 1
+
+
+class TestIncrementalAccumulationAndLRU:
+    """规则跨周期累积与真 LRU 淘汰测试"""
+
+    def test_accumulate_preserves_support_across_windows(self):
+        store = RuleStore()
+        disc = RuleDiscovery(min_support=1)
+
+        disc.accumulate(store, [[1, 2, 3], [1, 2, 3]])
+        assert store.trigram_support[(1, 2, 3)] == 2
+
+        disc.accumulate(store, [[1, 2, 3], [4, 5, 6]])
+        assert store.trigram_support[(1, 2, 3)] == 3  # 累积而非重置为 1
+        assert store.trigram_support[(4, 5, 6)] == 1
+        assert store.trigram_total == sum(store.trigram_support.values())
+
+    def test_accumulate_marks_stale_rule_for_lru_eviction(self):
+        """第二窗口未出现的规则排在头部，超容量时优先被淘汰；窗口内出现的被保留"""
+        store = RuleStore()
+        disc = RuleDiscovery(min_support=1)
+        disc.accumulate(store, [[1, 2, 3], [4, 5, 6]])
+        # 第二窗口仅出现 (1,2,3)，(4,5,6) 变为最久未使用
+        disc.accumulate(store, [[1, 2, 3]])
+
+        keys = list(store.trigram_support.keys())
+        assert keys[0] == (4, 5, 6)
+        assert keys[-1] == (1, 2, 3)
+
+        auto = AutoLearner(discovery=disc, max_rules=4)  # tri_cap=2, bi_cap=2
+        auto.store = store
+        # 再加入一条新规则使总数达到 3（超过 tri_cap=2），触发淘汰
+        store.merge_counts({(7, 8, 9): 1}, {})
+        auto._prune_rules()
+
+        assert len(store.trigram_support) == 2
+        assert (4, 5, 6) not in store.trigram_support  # 最久未使用被淘汰
+        assert (1, 2, 3) in store.trigram_support  # 最近窗口仍出现而保留
+        assert (7, 8, 9) in store.trigram_support  # 最新加入而保留
+
+    def test_rule_count_does_not_drift_with_expressions(self):
+        """含表达式的记忆多轮学习后，rule_count 等于各存储实际条目数之和，不逐轮累加漂移"""
+        network = _make_network(n=2)
+        for neuron in network.neurons.values():
+            neuron.mem.clear()
+            for ch in "1+2=3":
+                neuron.mem.append(Event(token_id=ord(ch), t=0, src_id="ext", meta={}))
+
+        auto = AutoLearner(
+            discovery=RuleDiscovery(min_support=1),
+            min_samples=1,
+            learn_interval=1,
+        )
+        counts = []
+        for t in range(1, 5):
+            auto._learn_from_neurons(network)
+            auto._sync_rule_count()
+            counts.append(auto.rule_count)
+
+        expected = (
+            len(auto.store.trigram_support)
+            + len(auto.store.bigram_support)
+            + len(auto.miner.table)
+        )
+        assert len(auto.miner.table) == 1
+        assert counts == [expected] * 4

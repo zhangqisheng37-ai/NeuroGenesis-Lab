@@ -297,6 +297,46 @@ class EvolutionParams:
 
 
 @dataclass
+class LearningParams:
+    """自动学习引擎参数（对应 TOML ``[learning]`` 段）。
+
+    Attributes:
+        auto_learn_interval: 每隔多少 tick 执行一次规则学习，> 0，默认 10。
+        min_support: N-gram 规则最小支持度阈值，>= 1，默认 2。
+        max_rules: N-gram 规则库容量上限（LRU 淘汰），>= 1，默认 500。
+        prediction_reward: 预测正确能量奖励，>= 0，默认 0.1。
+        prediction_penalty: 预测错误能量惩罚，>= 0，默认 0.02。
+        use_arithmetic_prior: 奖励与主准确率是否启用内置算术先验，默认 False（纯学习规则）。
+    """
+
+    auto_learn_interval: int = 10
+    min_support: int = 2
+    max_rules: int = 500
+    prediction_reward: float = 0.1
+    prediction_penalty: float = 0.02
+    use_arithmetic_prior: bool = False
+
+    def validate(self) -> list[str]:
+        """校验学习参数的合法性。
+
+        Returns:
+            错误信息列表，空列表表示所有参数合法。
+        """
+        errors: list[str] = []
+        if self.auto_learn_interval <= 0:
+            errors.append(f"auto_learn_interval 必须为正: {self.auto_learn_interval}")
+        if self.min_support < 1:
+            errors.append(f"min_support 必须 >= 1: {self.min_support}")
+        if self.max_rules < 1:
+            errors.append(f"max_rules 必须 >= 1: {self.max_rules}")
+        if self.prediction_reward < 0 or not math.isfinite(self.prediction_reward):
+            errors.append(f"prediction_reward 非法: {self.prediction_reward}")
+        if self.prediction_penalty < 0 or not math.isfinite(self.prediction_penalty):
+            errors.append(f"prediction_penalty 非法: {self.prediction_penalty}")
+        return errors
+
+
+@dataclass
 class SimConfig:
     """仿真总配置 — 统一入口，组合所有子配置。
 
@@ -307,6 +347,7 @@ class SimConfig:
         neuron: 神经元参数。
         network: 网络参数。
         evolution: 演化参数。
+        learning: 自动学习参数。
         schema_version: 数据格式版本号。
 
     Example:
@@ -320,6 +361,7 @@ class SimConfig:
     neuron: NeuronParams = field(default_factory=NeuronParams)
     network: NetworkParams = field(default_factory=NetworkParams)
     evolution: EvolutionParams = field(default_factory=EvolutionParams)
+    learning: LearningParams = field(default_factory=LearningParams)
     schema_version: str = SCHEMA_VERSION
 
     def validate(self) -> list[str]:
@@ -338,6 +380,7 @@ class SimConfig:
         errors.extend(self.neuron.validate())
         errors.extend(self.network.validate())
         errors.extend(self.evolution.validate())
+        errors.extend(self.learning.validate())
         return errors
 
     def to_dict(self) -> dict[str, Any]:
@@ -406,7 +449,9 @@ def sim_config_from_dict(data: Mapping[str, Any]) -> SimConfig:
         重建的 SimConfig 实例；未知字段被安全忽略。
     """
     scalar_keys = {
-        f.name for f in fields(SimConfig) if f.name not in ("neuron", "network", "evolution")
+        f.name
+        for f in fields(SimConfig)
+        if f.name not in ("neuron", "network", "evolution", "learning")
     }
     scalar = _filter_dataclass_fields(
         SimConfig, {k: v for k, v in data.items() if k in scalar_keys}
@@ -426,6 +471,7 @@ def sim_config_from_dict(data: Mapping[str, Any]) -> SimConfig:
         neuron=_sub(NeuronParams, "neuron"),
         network=_sub(NetworkParams, "network"),
         evolution=_sub(EvolutionParams, "evolution"),
+        learning=_sub(LearningParams, "learning"),
     )
 
 

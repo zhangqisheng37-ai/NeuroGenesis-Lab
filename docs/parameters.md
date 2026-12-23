@@ -71,6 +71,19 @@
 | `energy_efficiency` | `0.5` | 能量效率权重 |
 | `prediction_hit` | `0.8` | 预测命中权重 |
 
+### 1.5 `[learning]`
+
+自本次修复起，`run` 命令通过 `SimConfig.learning` 实际读取本段参数（此前该段虽存在于 `experiment_learning.toml`，但未被 `config_builder` 解析）。
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `auto_learn_interval` | int | `10` | 每隔多少 tick 执行一次规则学习 |
+| `min_support` | int | `2` | N-gram 最小支持度（按记忆序列去重后的神经元样本计数） |
+| `max_rules` | int | `500` | trigram + bigram 规则库总容量上限（真 LRU 淘汰） |
+| `prediction_reward` | float | `0.1` | 预测正确能量奖励 |
+| `prediction_penalty` | float | `0.02` | 预测错误能量惩罚（仅当给出非 `-1` 预测时施加） |
+| `use_arithmetic_prior` | bool | `false` | 奖励与主准确率是否启用内置单位数算术先验；`false` 为纯学习规则，`true` 恢复旧的先验优先+规则回退混合行为 |
+
 ---
 
 ## 2. CLI 参数（`run`）

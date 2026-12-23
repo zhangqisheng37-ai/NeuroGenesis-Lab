@@ -4,7 +4,7 @@ import logging
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, cast
 
 from neurogenesis_lab.config import (
     SCHEMA_VERSION,
@@ -438,6 +438,20 @@ class NetworkObserver:
         if include_debug and (self._debug_neuron_ids or self._neuron_filter):
             report["debug"] = self.get_debug_info(tick)
 
+        learning_keys = (
+            "rule_count",
+            "prediction_accuracy",
+            "rule_accuracy",
+            "rule_coverage",
+            "prior_accuracy",
+            "combined_accuracy",
+        )
+        if snapshot and any(key in snapshot for key in learning_keys):
+            snapshot_dict = cast("dict[str, Any]", snapshot)
+            report["auto_learning"] = {
+                key: snapshot_dict[key] for key in learning_keys if key in snapshot_dict
+            }
+
         return report
 
 
@@ -536,20 +550,28 @@ class ObservabilityLogger:
         report = observer.generate_report(tick, include_debug=self._debug_mode, snapshot=snapshot)
         self._writer.append(report)
 
-    def log_summary(self, total_ticks: int, final_metrics: dict[str, Any]) -> None:
+    def log_summary(
+        self,
+        total_ticks: int,
+        final_metrics: dict[str, Any],
+        learn_summary: dict[str, Any] | None = None,
+    ) -> None:
         """记录仿真结束时的总结信息。
 
         Args:
             total_ticks: 总运行 tick 数。
             final_metrics: 最终指标字典。
+            learn_summary: 可选的 AutoLearner 汇总指标，提供时写入 ``learning_summary``。
         """
         self._rotate_if_needed()
-        summary = {
+        summary: dict[str, Any] = {
             "type": "summary",
             "schema_version": SCHEMA_VERSION,
             "total_ticks": total_ticks,
             "final_metrics": final_metrics,
         }
+        if learn_summary is not None:
+            summary["learning_summary"] = learn_summary
         self._writer.append(summary)
 
     def get_output_path(self) -> Path:

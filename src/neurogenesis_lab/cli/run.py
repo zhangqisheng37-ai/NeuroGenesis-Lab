@@ -221,7 +221,14 @@ def _run_simulation_loop(
     live_session: LiveSession | None = None,
 ) -> tuple[float, AutoLearner, bool]:
     """执行主仿真循环。返回 (耗时, 学习器, 是否被提前停止)。"""
-    auto_learner = AutoLearner(discovery=RuleDiscovery(min_support=2))
+    auto_learner = AutoLearner(
+        discovery=RuleDiscovery(min_support=cfg.learning.min_support),
+        learn_interval=cfg.learning.auto_learn_interval,
+        prediction_reward=cfg.learning.prediction_reward,
+        prediction_penalty=cfg.learning.prediction_penalty,
+        max_rules=cfg.learning.max_rules,
+        use_arithmetic_prior=cfg.learning.use_arithmetic_prior,
+    )
     t0 = time.time()
     total_ticks = run_end_tick - run_start_tick + 1
     stopped_early = False
@@ -235,6 +242,10 @@ def _run_simulation_loop(
         learn_report = auto_learner.on_tick(t, snapshot, network)
         snapshot["rule_count"] = learn_report["rule_count"]
         snapshot["prediction_accuracy"] = learn_report["prediction_accuracy"]
+        snapshot["rule_accuracy"] = learn_report["rule_accuracy"]
+        snapshot["rule_coverage"] = learn_report["rule_coverage"]
+        snapshot["prior_accuracy"] = learn_report["prior_accuracy"]
+        snapshot["combined_accuracy"] = learn_report["combined_accuracy"]
         logger.log_tick(observer, t, snapshot)
         local_progress_tick = t - run_start_tick + 1
         if checkpoint_interval > 0 and local_progress_tick % checkpoint_interval == 0:
@@ -248,11 +259,13 @@ def _run_simulation_loop(
         if local_progress_tick % max(1, total_ticks // 5) == 0:
             alive = snapshot["alive_neurons"]
             pe = snapshot["prediction_error"]
-            acc = learn_report["prediction_accuracy"]
+            rule_acc = learn_report["rule_accuracy"]
+            prior_acc = learn_report["prior_accuracy"]
             rules = learn_report["rule_count"]
             print(
                 f"  tick {local_progress_tick}/{total_ticks} (global={t}): "
-                f"alive={alive}, PE={pe:.4f}, rules={rules}, acc={acc:.3f}"
+                f"alive={alive}, PE={pe:.4f}, rules={rules}, "
+                f"rule_acc={rule_acc:.3f}, prior_acc={prior_acc:.3f}"
             )
     return time.time() - t0, auto_learner, stopped_early
 
@@ -273,14 +286,14 @@ def _print_summary(
     print(f"  存活: {summary['alive_neurons']}/{summary['total_neurons']}")
     print(f"  总放电: {total_spikes}, 总传播: {total_propagations}")
     print(f"  出生: {summary['birth_count']}, 死亡: {summary['death_count']}")
+    print(f"  规则数: {learn_summary['rule_count']} (不含算术先验的内置计算)")
     print(
-        f"  规则数: {learn_summary['rule_count']}, "
-        f"预测准确率: {learn_summary['prediction_accuracy']:.3f}"
+        f"  预测命中率 (评估样本={learn_summary['total_predictions']}): "
+        f"纯规则={learn_summary['rule_accuracy']:.3f}, "
+        f"算术先验={learn_summary['prior_accuracy']:.3f}, "
+        f"旧混合口径={learn_summary['combined_accuracy']:.3f}"
     )
-    print(
-        f"  预测次数: {learn_summary['total_predictions']}, "
-        f"正确: {learn_summary['correct_predictions']}"
-    )
+    print(f"  纯规则预测覆盖率: {learn_summary['rule_coverage']:.3f}")
     if total_spikes <= low_activation_threshold or total_propagations <= low_activation_threshold:
         print(
             f"  警告: 低激活（阈值={low_activation_threshold}），"
@@ -365,11 +378,12 @@ def _finalize_run(
     network: Network,
     observer: NetworkObserver,
     logger: ObservabilityLogger,
+    learn_summary: dict[str, Any] | None = None,
 ) -> tuple[EngineSummary, dict[str, Any], Path]:
     """收尾运行，写出摘要并关闭日志。"""
     final_metrics = observer.get_network_metrics(run_end_tick)
     summary = network.get_summary()
-    logger.log_summary(run_end_tick, final_metrics)
+    logger.log_summary(run_end_tick, final_metrics, learn_summary=learn_summary)
     output_path = logger.get_output_path()
     logger.close()
     return summary, final_metrics, output_path
@@ -413,6 +427,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         network=network,
         observer=observer,
         logger=logger,
+        learn_summary=auto_learner.get_summary(),
     )
     _finish_tracking(
         store,

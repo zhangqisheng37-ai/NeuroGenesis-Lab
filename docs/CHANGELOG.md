@@ -8,6 +8,20 @@
 
 ---
 
+## Unreleased
+
+### 准确率口径与规则淘汰修复（分支 `fix/rule-accuracy-lru`）
+
+- **准确率口径拆分**：`RuleComposer` 新增 `apply_rule_based` / `apply_arithmetic_prior`（`apply` 保持 `use_arithmetic_prior=True` 默认向后兼容）。`AutoLearner` 新增 `use_arithmetic_prior` 参数（默认 `False`），默认奖励与 `prediction_accuracy` 仅基于纯学习规则，不再因内置算术先验命中而给予进化奖励；报告新增 `rule_accuracy`、`rule_coverage`、`prior_accuracy`、`combined_accuracy` 四个对照字段，统一分母为全部评估样本位。
+- **规则累积与真 LRU**：`RuleStore` 新增 `merge_counts` / `evict_lru`，`RuleDiscovery` 新增 `accumulate`。`AutoLearner` 学习周期由“每次全量重建 `RuleStore` 导致支持度清零且 LRU 顺序退化”改为跨窗口增量累积并刷新访问顺序，按容量从头部淘汰最久未使用规则。
+- **修复 `rule_count` 漂移**：原逻辑在每个学习周期把 `len(miner.table)` 反复累加到 `rule_count`；现统一按 `trigram + bigram + miner.table` 实际长度重算。
+- **打通 `[learning]` TOML 配置**：新增 `LearningParams` 并接入 `SimConfig.learning`、`config_builder`、`sim_config_from_dict` 与 Web `/api/config/schema`；`run` 命令按配置构造 `AutoLearner`（此前 `experiment_learning.toml` 的 `[learning]` 段被忽略）。
+- **学习指标落盘 JSONL**：`generate_report` 写入 `auto_learning` 字段，`log_summary` 支持写入 `learning_summary`，终端摘要与进度打印同步区分 `rule_acc` / `prior_acc`。
+
+### 已知机制事实（见 `docs/case_study_learning.md` 附录 5）
+
+- 默认学习配置下，高准确率主要来自神经元记忆被重复 token `'3'` 刷屏形成的 `(51, 51)` 自循环规则，并非算术规则涌现；纯内置算术先验命中率仅约 0.8%–1.0%。
+
 ## v0.6.1（2026-07-22）
 
 ### 代码质量与性能优化

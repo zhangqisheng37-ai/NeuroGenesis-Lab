@@ -9,6 +9,7 @@ from typing import Any
 
 from neurogenesis_lab.config import (
     EvolutionParams,
+    LearningParams,
     NetworkParams,
     NeuronParams,
     SimConfig,
@@ -85,6 +86,7 @@ def build_sim_config(args: argparse.Namespace) -> SimConfig:
         neuron = _section(toml_data, "neuron")
         network = _section(toml_data, "network")
         evolution = _section(toml_data, "evolution")
+        learning = _section(toml_data, "learning")
         fitness_weights = _section(evolution, "fitness_weights")
 
         cfg = SimConfig(
@@ -164,6 +166,22 @@ def build_sim_config(args: argparse.Namespace) -> SimConfig:
                     cfg.evolution.congestion_penalty,
                 ),
                 min_neurons=_as_int(evolution, "min_neurons", cfg.evolution.min_neurons),
+            ),
+            learning=LearningParams(
+                auto_learn_interval=_as_int(
+                    learning, "auto_learn_interval", cfg.learning.auto_learn_interval
+                ),
+                min_support=_as_int(learning, "min_support", cfg.learning.min_support),
+                max_rules=_as_int(learning, "max_rules", cfg.learning.max_rules),
+                prediction_reward=_as_float(
+                    learning, "prediction_reward", cfg.learning.prediction_reward
+                ),
+                prediction_penalty=_as_float(
+                    learning, "prediction_penalty", cfg.learning.prediction_penalty
+                ),
+                use_arithmetic_prior=_as_bool(
+                    learning, "use_arithmetic_prior", cfg.learning.use_arithmetic_prior
+                ),
             ),
         )
     # 命令行覆盖
