@@ -1,0 +1,767 @@
+{
+  "matrix": {
+    "M0_legacy": {
+      "n_seeds": 10,
+      "rule_accuracy": {
+        "mean": 0.8798,
+        "std": 0.0023
+      },
+      "rule_coverage": {
+        "mean": 0.903,
+        "std": 0.0018
+      },
+      "prior_accuracy_mem": {
+        "mean": 0.01,
+        "std": 0.0002
+      },
+      "top_token_share": {
+        "mean": 0.8219,
+        "std": 0.0031
+      },
+      "mean_memory_entropy": {
+        "mean": 0.11,
+        "std": 0.0033
+      },
+      "train_rule_accuracy_cum": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "heldout_rule_accuracy_cum": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "heldout_coverage_cum": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "alive_final": {
+        "mean": 59.8,
+        "std": 0.4
+      },
+      "elapsed_seconds": {
+        "mean": 0.2069,
+        "std": 0.0102
+      },
+      "final_train_rule_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_heldout_rule_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_heldout_rule_coverage": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_heldout_prior_accuracy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_train_miner_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_heldout_miner_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_rule_count": {
+        "mean": 3.0,
+        "std": 0.0
+      }
+    },
+    "M1_echo_fix_only": {
+      "n_seeds": 10,
+      "rule_accuracy": {
+        "mean": 0.9999,
+        "std": 0.0
+      },
+      "rule_coverage": {
+        "mean": 0.9999,
+        "std": 0.0
+      },
+      "prior_accuracy_mem": {
+        "mean": 0.3425,
+        "std": 0.0083
+      },
+      "top_token_share": {
+        "mean": 0.2028,
+        "std": 0.0001
+      },
+      "mean_memory_entropy": {
+        "mean": 0.9998,
+        "std": 0.0
+      },
+      "train_rule_accuracy_cum": {
+        "mean": 0.2425,
+        "std": 0.0
+      },
+      "heldout_rule_accuracy_cum": {
+        "mean": 0.1212,
+        "std": 0.0
+      },
+      "heldout_coverage_cum": {
+        "mean": 0.97,
+        "std": 0.0
+      },
+      "alive_final": {
+        "mean": 60.0,
+        "std": 0.0
+      },
+      "elapsed_seconds": {
+        "mean": 0.3637,
+        "std": 0.0128
+      },
+      "final_train_rule_accuracy": {
+        "mean": 0.25,
+        "std": 0.0
+      },
+      "final_heldout_rule_accuracy": {
+        "mean": 0.125,
+        "std": 0.0
+      },
+      "final_heldout_rule_coverage": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_heldout_prior_accuracy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_train_miner_accuracy": {
+        "mean": 0.0375,
+        "std": 0.0573
+      },
+      "final_heldout_miner_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_rule_count": {
+        "mean": 11.0,
+        "std": 0.0
+      }
+    },
+    "M2_no_echo_multi": {
+      "n_seeds": 10,
+      "rule_accuracy": {
+        "mean": 0.2102,
+        "std": 0.02
+      },
+      "rule_coverage": {
+        "mean": 0.9974,
+        "std": 0.0
+      },
+      "prior_accuracy_mem": {
+        "mean": 0.06,
+        "std": 0.0026
+      },
+      "top_token_share": {
+        "mean": 0.2029,
+        "std": 0.0
+      },
+      "mean_memory_entropy": {
+        "mean": 0.9326,
+        "std": 0.001
+      },
+      "train_rule_accuracy_cum": {
+        "mean": 0.2499,
+        "std": 0.0019
+      },
+      "heldout_rule_accuracy_cum": {
+        "mean": 0.105,
+        "std": 0.016
+      },
+      "heldout_coverage_cum": {
+        "mean": 0.985,
+        "std": 0.0
+      },
+      "alive_final": {
+        "mean": 59.9,
+        "std": 0.3
+      },
+      "elapsed_seconds": {
+        "mean": 0.733,
+        "std": 0.0256
+      },
+      "final_train_rule_accuracy": {
+        "mean": 0.275,
+        "std": 0.075
+      },
+      "final_heldout_rule_accuracy": {
+        "mean": 0.0875,
+        "std": 0.0573
+      },
+      "final_heldout_rule_coverage": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_heldout_prior_accuracy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_train_miner_accuracy": {
+        "mean": 0.0375,
+        "std": 0.0573
+      },
+      "final_heldout_miner_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_rule_count": {
+        "mean": 85.0,
+        "std": 0.0
+      }
+    },
+    "M3_honest_full": {
+      "n_seeds": 10,
+      "rule_accuracy": {
+        "mean": 0.6254,
+        "std": 0.0005
+      },
+      "rule_coverage": {
+        "mean": 0.9999,
+        "std": 0.0
+      },
+      "prior_accuracy_mem": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "top_token_share": {
+        "mean": 0.2,
+        "std": 0.0
+      },
+      "mean_memory_entropy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "train_rule_accuracy_cum": {
+        "mean": 0.5927,
+        "std": 0.0
+      },
+      "heldout_rule_accuracy_cum": {
+        "mean": 0.12,
+        "std": 0.0
+      },
+      "heldout_coverage_cum": {
+        "mean": 0.9683,
+        "std": 0.0
+      },
+      "alive_final": {
+        "mean": 59.8,
+        "std": 0.4
+      },
+      "elapsed_seconds": {
+        "mean": 2.1323,
+        "std": 0.0496
+      },
+      "final_train_rule_accuracy": {
+        "mean": 0.625,
+        "std": 0.0
+      },
+      "final_heldout_rule_accuracy": {
+        "mean": 0.125,
+        "std": 0.0
+      },
+      "final_heldout_rule_coverage": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_heldout_prior_accuracy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_train_miner_accuracy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_heldout_miner_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_rule_count": {
+        "mean": 53.0,
+        "std": 0.0
+      }
+    },
+    "M4_honest_min_sup1": {
+      "n_seeds": 10,
+      "rule_accuracy": {
+        "mean": 0.6249,
+        "std": 0.0007
+      },
+      "rule_coverage": {
+        "mean": 0.9999,
+        "std": 0.0
+      },
+      "prior_accuracy_mem": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "top_token_share": {
+        "mean": 0.2,
+        "std": 0.0
+      },
+      "mean_memory_entropy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "train_rule_accuracy_cum": {
+        "mean": 0.6027,
+        "std": 0.0
+      },
+      "heldout_rule_accuracy_cum": {
+        "mean": 0.1973,
+        "std": 0.0215
+      },
+      "heldout_coverage_cum": {
+        "mean": 0.9683,
+        "std": 0.0
+      },
+      "alive_final": {
+        "mean": 59.9,
+        "std": 0.3
+      },
+      "elapsed_seconds": {
+        "mean": 2.048,
+        "std": 0.2199
+      },
+      "final_train_rule_accuracy": {
+        "mean": 0.625,
+        "std": 0.0
+      },
+      "final_heldout_rule_accuracy": {
+        "mean": 0.225,
+        "std": 0.05
+      },
+      "final_heldout_rule_coverage": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_heldout_prior_accuracy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_train_miner_accuracy": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "final_heldout_miner_accuracy": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "final_rule_count": {
+        "mean": 53.0,
+        "std": 0.0
+      }
+    }
+  },
+  "text_oracles": {
+    "O1_text_min_support2": {
+      "reps_per_train_expr": 10,
+      "train_rule_accuracy": 0.625,
+      "train_rule_coverage": 1.0,
+      "heldout_rule_accuracy": 0.125,
+      "heldout_rule_coverage": 1.0,
+      "train_prior_accuracy": 1.0,
+      "heldout_prior_accuracy": 1.0,
+      "train_miner_accuracy": 1.0,
+      "heldout_miner_accuracy": 0.0,
+      "heldout_details": [
+        {
+          "expr": "1+3=4",
+          "expected": "4",
+          "rule_pred": "5",
+          "prior_pred": "4",
+          "miner_pred": null
+        },
+        {
+          "expr": "2+2=4",
+          "expected": "4",
+          "rule_pred": "3",
+          "prior_pred": "4",
+          "miner_pred": null
+        },
+        {
+          "expr": "4+5=9",
+          "expected": "9",
+          "rule_pred": "6",
+          "prior_pred": "9",
+          "miner_pred": null
+        },
+        {
+          "expr": "6-2=4",
+          "expected": "4",
+          "rule_pred": "3",
+          "prior_pred": "4",
+          "miner_pred": null
+        },
+        {
+          "expr": "6-1=5",
+          "expected": "5",
+          "rule_pred": "5",
+          "prior_pred": "5",
+          "miner_pred": null
+        },
+        {
+          "expr": "3*3=9",
+          "expected": "9",
+          "rule_pred": "5",
+          "prior_pred": "9",
+          "miner_pred": null
+        },
+        {
+          "expr": "2+5=7",
+          "expected": "7",
+          "rule_pred": "3",
+          "prior_pred": "7",
+          "miner_pred": null
+        },
+        {
+          "expr": "4-1=3",
+          "expected": "3",
+          "rule_pred": "5",
+          "prior_pred": "3",
+          "miner_pred": null
+        }
+      ],
+      "top_ngram_rules": [
+        {
+          "tokens": [
+            43,
+            52,
+            61
+          ],
+          "symbols": [
+            "+",
+            "4",
+            "="
+          ],
+          "support": 20
+        },
+        {
+          "tokens": [
+            50,
+            61,
+            51
+          ],
+          "symbols": [
+            "2",
+            "=",
+            "3"
+          ],
+          "support": 20
+        },
+        {
+          "tokens": [
+            49,
+            43,
+            50
+          ],
+          "symbols": [
+            "1",
+            "+",
+            "2"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            43,
+            50,
+            61
+          ],
+          "symbols": [
+            "+",
+            "2",
+            "="
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            50,
+            43,
+            51
+          ],
+          "symbols": [
+            "2",
+            "+",
+            "3"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            43,
+            51,
+            61
+          ],
+          "symbols": [
+            "+",
+            "3",
+            "="
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            51,
+            43,
+            52
+          ],
+          "symbols": [
+            "3",
+            "+",
+            "4"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            50,
+            43,
+            52
+          ],
+          "symbols": [
+            "2",
+            "+",
+            "4"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            52,
+            61,
+            54
+          ],
+          "symbols": [
+            "4",
+            "=",
+            "6"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            53,
+            45,
+            50
+          ],
+          "symbols": [
+            "5",
+            "-",
+            "2"
+          ],
+          "support": 10
+        }
+      ]
+    },
+    "O2_text_min_support1": {
+      "reps_per_train_expr": 10,
+      "train_rule_accuracy": 0.625,
+      "train_rule_coverage": 1.0,
+      "heldout_rule_accuracy": 0.125,
+      "heldout_rule_coverage": 1.0,
+      "train_prior_accuracy": 1.0,
+      "heldout_prior_accuracy": 1.0,
+      "train_miner_accuracy": 1.0,
+      "heldout_miner_accuracy": 0.0,
+      "heldout_details": [
+        {
+          "expr": "1+3=4",
+          "expected": "4",
+          "rule_pred": "5",
+          "prior_pred": "4",
+          "miner_pred": null
+        },
+        {
+          "expr": "2+2=4",
+          "expected": "4",
+          "rule_pred": "3",
+          "prior_pred": "4",
+          "miner_pred": null
+        },
+        {
+          "expr": "4+5=9",
+          "expected": "9",
+          "rule_pred": "6",
+          "prior_pred": "9",
+          "miner_pred": null
+        },
+        {
+          "expr": "6-2=4",
+          "expected": "4",
+          "rule_pred": "3",
+          "prior_pred": "4",
+          "miner_pred": null
+        },
+        {
+          "expr": "6-1=5",
+          "expected": "5",
+          "rule_pred": "5",
+          "prior_pred": "5",
+          "miner_pred": null
+        },
+        {
+          "expr": "3*3=9",
+          "expected": "9",
+          "rule_pred": "5",
+          "prior_pred": "9",
+          "miner_pred": null
+        },
+        {
+          "expr": "2+5=7",
+          "expected": "7",
+          "rule_pred": "3",
+          "prior_pred": "7",
+          "miner_pred": null
+        },
+        {
+          "expr": "4-1=3",
+          "expected": "3",
+          "rule_pred": "5",
+          "prior_pred": "3",
+          "miner_pred": null
+        }
+      ],
+      "top_ngram_rules": [
+        {
+          "tokens": [
+            43,
+            52,
+            61
+          ],
+          "symbols": [
+            "+",
+            "4",
+            "="
+          ],
+          "support": 20
+        },
+        {
+          "tokens": [
+            50,
+            61,
+            51
+          ],
+          "symbols": [
+            "2",
+            "=",
+            "3"
+          ],
+          "support": 20
+        },
+        {
+          "tokens": [
+            49,
+            43,
+            50
+          ],
+          "symbols": [
+            "1",
+            "+",
+            "2"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            43,
+            50,
+            61
+          ],
+          "symbols": [
+            "+",
+            "2",
+            "="
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            50,
+            43,
+            51
+          ],
+          "symbols": [
+            "2",
+            "+",
+            "3"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            43,
+            51,
+            61
+          ],
+          "symbols": [
+            "+",
+            "3",
+            "="
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            51,
+            43,
+            52
+          ],
+          "symbols": [
+            "3",
+            "+",
+            "4"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            50,
+            43,
+            52
+          ],
+          "symbols": [
+            "2",
+            "+",
+            "4"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            52,
+            61,
+            54
+          ],
+          "symbols": [
+            "4",
+            "=",
+            "6"
+          ],
+          "support": 10
+        },
+        {
+          "tokens": [
+            53,
+            45,
+            50
+          ],
+          "symbols": [
+            "5",
+            "-",
+            "2"
+          ],
+          "support": 10
+        }
+      ]
+    },
+    "O3_builtin_arithmetic_prior_clean": {
+      "train_prior_accuracy": 1.0,
+      "heldout_prior_accuracy": 1.0
+    }
+  }
+}

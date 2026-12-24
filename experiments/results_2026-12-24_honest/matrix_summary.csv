@@ -1,0 +1,6 @@
+condition,n_seeds,rule_accuracy_mean,rule_accuracy_std,top_token_share_mean,top_token_share_std,mean_memory_entropy_mean,mean_memory_entropy_std,final_train_rule_accuracy_mean,final_heldout_rule_accuracy_mean,final_heldout_rule_coverage_mean,final_heldout_miner_accuracy_mean,final_heldout_prior_accuracy_mean
+M0_legacy,10,0.8798,0.0023,0.8219,0.0031,0.11,0.0033,0.0,0.0,0.0,0.0,1.0
+M1_echo_fix_only,10,0.9999,0.0,0.2028,0.0001,0.9998,0.0,0.25,0.125,1.0,0.0,1.0
+M2_no_echo_multi,10,0.2102,0.02,0.2029,0.0,0.9326,0.001,0.275,0.0875,1.0,0.0,1.0
+M3_honest_full,10,0.6254,0.0005,0.2,0.0,1.0,0.0,0.625,0.125,1.0,0.0,1.0
+M4_honest_min_sup1,10,0.6249,0.0007,0.2,0.0,1.0,0.0,0.625,0.225,1.0,0.0,1.0
