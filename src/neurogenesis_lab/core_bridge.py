@@ -16,7 +16,7 @@ try:
     core = importlib.import_module("neurogenesis_lab._neurogenesis_core")
 
     HAS_RUST_CORE = True
-except Exception:  # pragma: no cover - 依赖本地构建环境
+except Exception:  # pragma: no cover - 依赖本地构建环境  # noqa: BLE001
     core = None
     HAS_RUST_CORE = False
 

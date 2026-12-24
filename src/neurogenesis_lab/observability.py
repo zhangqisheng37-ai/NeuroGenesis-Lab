@@ -1,15 +1,16 @@
-import json
 import gzip
+import json
 import logging
 import threading
 import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Callable, Iterable, cast
+from typing import Any, cast
 
 from neurogenesis_lab.config import (
-    SCHEMA_VERSION,
     ASYNC_DRAIN_TIMEOUT,
     ASYNC_JOIN_TIMEOUT,
+    SCHEMA_VERSION,
 )
 from neurogenesis_lab.network import Network
 from neurogenesis_lab.neuron import Neuron
@@ -191,12 +192,12 @@ class AsyncJsonlWriter:
         """落盘一批记录，失败时触发错误回调。"""
         try:
             self._writer.append_many(batch)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._lost_records += len(batch)
             if self._on_error is not None:
                 try:
                     self._on_error(exc, batch)
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
             else:
                 _logger.warning(
@@ -595,7 +596,7 @@ class ObservabilityLogger:
     def __del__(self) -> None:
         try:
             self.close()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
 

@@ -192,7 +192,7 @@ class NetworkLifecycleMixin(_NetworkAttrs):
             return
         all_links: list[tuple[str, str]] = []
         for neuron_id, neuron in self.neurons.items():
-            for target_id in neuron.links.keys():
+            for target_id in neuron.links:
                 all_links.append((neuron_id, target_id))
         random.shuffle(all_links)
         to_remove = total_links - self.max_links

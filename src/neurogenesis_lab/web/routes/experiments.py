@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -240,19 +241,23 @@ async def api_experiment_output(
     if not output_file or not Path(output_file).is_file():
         return JSONResponse({"lines": [], "total_lines": 0, "truncated": False})
 
-    lines: list[dict] = []
-    total_lines = 0
-    with Path(output_file).open("r", encoding="utf-8") as f:
-        for raw_line in f:
-            raw_line = raw_line.strip()
-            if not raw_line:
-                continue
-            total_lines += 1
-            if len(lines) < limit:
-                try:
-                    lines.append(json.loads(raw_line))
-                except json.JSONDecodeError:
-                    lines.append({"_raw": raw_line})
+    def _read_jsonl_sync() -> tuple[list[dict], int]:
+        out: list[dict] = []
+        total = 0
+        with Path(output_file).open("r", encoding="utf-8") as f:
+            for raw_line in f:
+                raw_line = raw_line.strip()
+                if not raw_line:
+                    continue
+                total += 1
+                if len(out) < limit:
+                    try:
+                        out.append(json.loads(raw_line))
+                    except json.JSONDecodeError:
+                        out.append({"_raw": raw_line})
+        return out, total
+
+    lines, total_lines = await asyncio.to_thread(_read_jsonl_sync)
 
     return JSONResponse(
         {

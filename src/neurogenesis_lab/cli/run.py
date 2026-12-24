@@ -173,7 +173,7 @@ def _init_logging(
             plot_interval = max(1, int(getattr(args, "plot_interval", 5) or 5))
             live_monitor = LiveMonitor(plot_interval=plot_interval)
             print(f"  实时监控已启用 (更新间隔: {plot_interval} ticks)")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"  警告: 无法启动实时监控 ({exc})")
     checkpoint_interval = max(0, int(getattr(args, "checkpoint_interval", 0) or 0))
     checkpoint_dir = Path(getattr(args, "checkpoint_dir", str(output_dir)) or str(output_dir))
@@ -192,7 +192,7 @@ def _maybe_open_browser(args: argparse.Namespace, url: str) -> None:
         import webbrowser
 
         webbrowser.open(target)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110
         pass
 
 
@@ -205,7 +205,7 @@ def init_live_session(
     try:
         from neurogenesis_lab.live_protocol import TickMessageBuilder, build_init_message
         from neurogenesis_lab.server import LiveControlState, LiveServer, LiveSession
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 无法加载实时监控服务，需安装 web 依赖 ({exc})")
         return None
     host = str(getattr(args, "host", "127.0.0.1") or "127.0.0.1")
@@ -216,7 +216,7 @@ def init_live_session(
     server = LiveServer(host=host, port=port, control=control, init_message=init_message)
     try:
         server.start()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 实时监控服务器启动失败 ({exc})")
         return None
     session = LiveSession(server, control, TickMessageBuilder())
@@ -403,7 +403,7 @@ def _start_tracking(
         )
         store.save(record)
         return store, record
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 实验追踪初始化失败 ({exc})")
         return None, None
 
@@ -429,12 +429,12 @@ def _finish_tracking(
         record.final_metrics = dict(final_metrics or {})
         record.error = error
         store.save(record)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 实验元数据写入失败 ({exc})")
     finally:
         try:
             store.close()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"  警告: 实验存储关闭失败 ({exc})")
 
 

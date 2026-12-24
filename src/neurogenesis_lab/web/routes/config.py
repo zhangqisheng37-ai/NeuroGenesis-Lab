@@ -172,7 +172,7 @@ async def validate_config(request: Request) -> JSONResponse:
     """
     try:
         config_data: dict[str, Any] = await request.json()
-    except Exception:
+    except Exception:  # noqa: BLE001
         return JSONResponse({"valid": False, "errors": ["请求体不是合法的 JSON"]})
 
     try:
@@ -199,7 +199,7 @@ async def save_config(request: Request) -> JSONResponse:
     """
     try:
         body: dict[str, Any] = await request.json()
-    except Exception:
+    except Exception:  # noqa: BLE001
         return JSONResponse({"error": "请求体不是合法的 JSON"}, status_code=400)
 
     name = body.get("name", "").strip()

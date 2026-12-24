@@ -144,8 +144,7 @@ class NetworkDynamicsMixin(_NetworkAttrs):
             neuron.energy = max(0.0, neuron.energy - decay)
             if budget_share > 0.0:
                 neuron.energy += budget_share
-            if neuron.energy > self.energy_cap:
-                neuron.energy = self.energy_cap
+            neuron.energy = min(neuron.energy, self.energy_cap)
             energy_loss = max(0.0, neuron.last_energy - neuron.energy)
             reward = calculate_reward(neuron.states["novelty"], energy_loss)
             neuron.apply_reward(reward)

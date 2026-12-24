@@ -44,7 +44,7 @@ class NetworkPersistenceMixin(_NetworkAttrs):
         return checkpoint_path
 
     @staticmethod
-    def load_checkpoint(path: str | Path) -> "Network":
+    def load_checkpoint(path: str | Path) -> Network:
         """从 checkpoint 恢复网络，并恢复随机数状态。
 
         Args:
@@ -64,7 +64,7 @@ class NetworkPersistenceMixin(_NetworkAttrs):
             payload = pickle.load(f)
 
         if not isinstance(payload, dict):
-            raise ValueError("checkpoint 格式非法：顶层必须为 dict")
+            raise ValueError("checkpoint 格式非法：顶层必须为 dict")  # noqa: TRY004
 
         checkpoint_schema = str(payload.get("schema_version", ""))
         if checkpoint_schema:
@@ -77,7 +77,7 @@ class NetworkPersistenceMixin(_NetworkAttrs):
 
         network = payload.get("network")
         if not isinstance(network, Network):
-            raise ValueError("checkpoint 格式非法：缺少 network 对象")
+            raise ValueError("checkpoint 格式非法：缺少 network 对象")  # noqa: TRY004
 
         restored_tick = int(payload.get("tick", getattr(network, "current_tick", 0)))
         network.current_tick = max(0, restored_tick)

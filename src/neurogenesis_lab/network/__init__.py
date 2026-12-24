@@ -16,10 +16,10 @@ from neurogenesis_lab.network.event_queue import EventQueue
 from neurogenesis_lab.network.state import NetworkConfig, NetworkState
 
 __all__ = [
-    "Network",
-    "EventQueue",
     "Corpse",
     "CorpsePool",
+    "EventQueue",
+    "Network",
     "NetworkConfig",
     "NetworkState",
 ]

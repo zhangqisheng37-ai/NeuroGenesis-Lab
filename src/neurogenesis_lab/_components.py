@@ -18,10 +18,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, cast
-
-if TYPE_CHECKING:
-    pass  # 仅用于类型检查占位
+from typing import ClassVar, cast
 
 
 class ComponentMixin:

@@ -112,7 +112,7 @@ def _finish_tracking_in_thread(
             record.final_metrics = dict(final_metrics or {})
             record.error = error
             store.save(record)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 实验元数据写入失败 ({exc})")
 
 
@@ -145,7 +145,7 @@ def _prepare_run(
     try:
         with ExperimentStore(db_path) as cleanup_store:
             cleanup_store.mark_stale_running()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 清理残留运行记录失败 ({exc})")
     config_data = body.get("config")
     if isinstance(config_data, dict) and config_data:
@@ -242,7 +242,7 @@ def _run_simulation_thread(
             if delay > 0:
                 time.sleep(delay)
             last_tick = t
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         error = str(exc) or type(exc).__name__
 
     elapsed = time.time() - t0
@@ -261,12 +261,12 @@ def _run_simulation_thread(
         else:
             status = "failed"
             logger.close()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         status = "failed"
         error = str(exc) or type(exc).__name__
         try:
             logger.close()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
     _finish_tracking_in_thread(
         db_path,
@@ -325,7 +325,7 @@ async def start_simulation(request: Request) -> JSONResponse:
 
         try:
             body = await request.json()
-        except Exception:
+        except Exception:  # noqa: BLE001
             body = {}
         if not isinstance(body, dict):
             body = {}
@@ -334,7 +334,7 @@ async def start_simulation(request: Request) -> JSONResponse:
             prepared = _prepare_run(body, request.app.state.db_path)
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return JSONResponse({"error": f"启动失败: {exc}"}, status_code=500)
 
         (
@@ -437,7 +437,7 @@ async def send_command(request: Request) -> JSONResponse:
     try:
         body = await request.json()
         command, payload = parse_command(body)
-    except (ValueError, Exception) as exc:
+    except (ValueError, Exception) as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=400)
 
     control.apply_command(command, payload)
@@ -481,7 +481,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
                             ctrl.apply_command(cmd, payload)
                         except ValueError:
                             pass
-            except (WebSocketDisconnect, Exception):
+            except (WebSocketDisconnect, Exception):  # noqa: BLE001, S110
                 pass
 
         recv_task = asyncio.create_task(_receive_loop())
@@ -509,7 +509,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
                 await asyncio.wait_for(event.wait(), timeout=1.0)
             except asyncio.TimeoutError:
                 continue
-    except (WebSocketDisconnect, Exception):
+    except (WebSocketDisconnect, Exception):  # noqa: BLE001, S110
         pass
     finally:
         _ws_clients.discard(websocket)
@@ -517,7 +517,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
             recv_task.cancel()
             try:
                 await recv_task
-            except (asyncio.CancelledError, Exception):
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001, S110
                 pass
 
         # 如果仿真正在结束且我们是最后一个客户端，清理状态

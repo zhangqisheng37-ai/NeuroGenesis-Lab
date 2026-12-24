@@ -75,8 +75,7 @@ class _NetworkAttrs:
             weight: 连接权重，>= 0，默认 1.0。
             delay: 传播延迟（tick 数），>= 0，默认 0。
         """
-        if delay < 0:
-            delay = 0
+        delay = max(delay, 0)
         neuron = self.neurons[source_id]
         neuron.links[target_id] = {"weight": max(0.0, weight), "delay": delay}
 

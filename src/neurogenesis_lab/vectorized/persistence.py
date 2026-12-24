@@ -39,7 +39,7 @@ class PersistenceMixin(VectorizedState):
             pickle.dump(payload, f)
 
     @classmethod
-    def load_checkpoint(cls, path: str | Path) -> tuple["VectorizedNetwork", int]:
+    def load_checkpoint(cls, path: str | Path) -> tuple[VectorizedNetwork, int]:
         """从 pickle checkpoint 恢复向量化网络实例。
 
         Args:
@@ -54,7 +54,7 @@ class PersistenceMixin(VectorizedState):
         """
         filepath = Path(path)
         with open(filepath, "rb") as f:
-            payload = pickle.load(f)  # noqa: S301
+            payload = pickle.load(f)
         saved_version = payload.get("schema_version", "0.0")
         current_major = SCHEMA_VERSION.split(".")[0]
         saved_major = saved_version.split(".")[0]

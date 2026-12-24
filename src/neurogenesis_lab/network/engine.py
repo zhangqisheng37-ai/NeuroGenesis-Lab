@@ -7,8 +7,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import ClassVar, Iterable
+from typing import ClassVar
 
 from neurogenesis_lab._components import ComponentMixin
 from neurogenesis_lab.config import (

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, IO, TYPE_CHECKING, Mapping
+from typing import IO, TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from neurogenesis_lab.network import Network
@@ -28,8 +29,6 @@ except ImportError:
 
 class VisualizationError(Exception):
     """可视化相关错误"""
-
-    pass
 
 
 def check_matplotlib() -> None:
@@ -67,7 +66,7 @@ def plot_population_curve(
             plt.show()
 
         return fig
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _logger.warning("绘制种群曲线失败: %s", exc)
         return None
 
@@ -115,7 +114,7 @@ def plot_energy_distribution(
             plt.show()
 
         return fig
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _logger.warning("绘制能量分布失败: %s", exc)
         return None
 
@@ -174,7 +173,7 @@ def plot_learning_metrics(
             plt.show()
 
         return fig
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _logger.warning("绘制学习指标失败: %s", exc)
         return None
 
@@ -200,7 +199,7 @@ def plot_spike_raster(
 
     try:
         # 提取唯一神经元ID
-        neuron_ids = sorted(set(nid for _, nid in spike_data))[:max_neurons]
+        neuron_ids = sorted({nid for _, nid in spike_data})[:max_neurons]
         neuron_to_idx = {nid: idx for idx, nid in enumerate(neuron_ids)}
 
         # 准备绘图数据
@@ -226,7 +225,7 @@ def plot_spike_raster(
         return fig
     except VisualizationError:
         raise
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _logger.warning("绘制脉冲栅格图失败: %s", exc)
         return None
 
@@ -264,7 +263,7 @@ def plot_network_topology(
         ys = [pos[1] for pos in positions.values()]
 
         if energies:
-            colors = [energies.get(nid, 0.0) for nid in positions.keys()]
+            colors = [energies.get(nid, 0.0) for nid in positions]
             scatter = ax.scatter(
                 xs,
                 ys,
@@ -300,7 +299,7 @@ def plot_network_topology(
             plt.show()
 
         return fig
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         _logger.warning("绘制网络拓扑失败: %s", exc)
         return None
 
@@ -447,7 +446,7 @@ class LiveMonitor:
         self,
         tick: int,
         snapshot: Mapping[str, Any],
-        network: "Network | VectorizedNetwork | None" = None,
+        network: Network | VectorizedNetwork | None = None,
     ) -> None:
         """每个 tick 后调用，按间隔更新图表
 
@@ -486,7 +485,7 @@ class LiveMonitor:
 
         try:
             self._update_plots()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             _logger.warning("实时监控绘图异常（已跳过）: %s", exc)
 
     def _update_plots(self) -> None:
@@ -608,5 +607,5 @@ class LiveMonitor:
                 plt.ioff()
                 print("  [实时监控] 仿真结束，关闭窗口以退出")
                 plt.show()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 _logger.warning("实时监控 finalize 异常: %s", exc)

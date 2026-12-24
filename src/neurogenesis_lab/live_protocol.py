@@ -12,7 +12,8 @@ P5 Web 管理界面复用同一套消息协议，避免重复实现。
 
 from __future__ import annotations
 
-from typing import Any, Mapping, TypedDict
+from collections.abc import Mapping
+from typing import Any, TypedDict
 
 from neurogenesis_lab.config import SCHEMA_VERSION
 
@@ -116,7 +117,7 @@ def parse_command(raw: Any) -> tuple[str, dict[str, Any]]:
         ValueError: 命令格式非法或类型未知时。
     """
     if not isinstance(raw, Mapping):
-        raise ValueError(f"命令必须是对象，收到: {type(raw).__name__}")
+        raise ValueError(f"命令必须是对象，收到: {type(raw).__name__}")  # noqa: TRY004
     command = raw.get("type")
     if not isinstance(command, str) or command not in VALID_COMMANDS:
         raise ValueError(f"未知命令: {command!r}")
