@@ -32,18 +32,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[rust]"
 
-      - name: Build and install rust extension via maturin
+      - name: Build and probe rust extension in venv via maturin
         shell: bash
         run: |
-          python -m maturin build --release --manifest-path rust_src/neurogenesis_core/Cargo.toml --out dist
-          python -m pip install --force-reinstall --no-deps dist/*.whl
-
-      - name: Runtime info check
-        shell: bash
-        run: |
+          set -euo pipefail
+          python -m venv .ci-venv
+          if [ -f .ci-venv/bin/activate ]; then
+            source .ci-venv/bin/activate
+          else
+            source .ci-venv/Scripts/activate
+          fi
+          python -m pip install --upgrade pip maturin
+          python -m maturin develop --release
           python -m neurogenesis_lab info
-
-      - name: Import extension + component probe
-        shell: bash
-        run: |
           python scripts/pre_release_check.py
