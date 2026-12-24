@@ -113,7 +113,7 @@ class DynamicsMixin(VectorizedState):
         """
         v = self.v[mask]
         u = self.u[mask]
-        I = scaled_input[mask]  # noqa: E741
+        I = scaled_input[mask]
         dv = 0.04 * v * v + 5.0 * v + 140.0 - u + I
         du = self.izh_a[mask] * (self.izh_b[mask] * v - u)
         self.v[mask] += dv * dt
@@ -129,7 +129,7 @@ class DynamicsMixin(VectorizedState):
         """
         v = self.v[mask]
         u = self.u[mask]
-        I = scaled_input[mask]  # noqa: E741
+        I = scaled_input[mask]
         delta_t = self.adex_delta_t[mask]
         # 指数项，裁切避免溢出
         exp_arg = np.clip((v - self.v_th[mask]) / np.maximum(delta_t, 1e-6), -50.0, 50.0)

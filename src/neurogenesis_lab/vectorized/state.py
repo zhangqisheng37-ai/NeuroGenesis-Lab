@@ -14,6 +14,7 @@ import numpy as np
 from scipy.sparse import csr_matrix  # type: ignore[import-untyped]
 
 from neurogenesis_lab.config import SCHEMA_VERSION
+from neurogenesis_lab.encoding import Event
 from neurogenesis_lab.vectorized.spatial import SpatialGrid
 
 
@@ -104,6 +105,12 @@ class VectorizedState:
     spatial: SpatialGrid = field(default_factory=SpatialGrid)
     # 事件调度（tick -> 输入电流向量）
     scheduled_inputs: dict[int, np.ndarray] = field(default_factory=dict)
+    suppress_echo: bool = False
+    token_refractory_ticks: int = 8
+    episode_mems: list[dict[int, dict[int, int]]] = field(default_factory=list)
+    token_last_seen_maps: list[dict[int, int]] = field(default_factory=list)
+    scheduled_token_events: dict[int, list[Event]] = field(default_factory=dict)
+    pending_token_lists: list[list[tuple[int, dict]]] = field(default_factory=list)
     _last_spike_mask: np.ndarray = field(default_factory=lambda: np.array([], dtype=np.bool_))
 
     # 统计
@@ -118,8 +125,8 @@ class VectorizedState:
 
     # ── 基础状态工具 ─────────────────────────────────────
     def _resolve_neuron_index(self, src_id: int | str) -> int | None:
-        if isinstance(src_id, int):
-            idx = src_id
+        if isinstance(src_id, (int, np.integer)):
+            idx = int(src_id)
         elif isinstance(src_id, str):
             text = src_id.strip()
             if text.isdigit() or (text.startswith("-") and text[1:].isdigit()):
@@ -137,6 +144,51 @@ class VectorizedState:
             self.scheduled_inputs[tick] += currents
         else:
             self.scheduled_inputs[tick] = currents.copy()
+
+    def _ensure_token_tracking(self) -> None:
+        if len(self.episode_mems) != self.n:
+            self.episode_mems = (self.episode_mems + [{} for _ in range(self.n)])[: self.n]
+        if len(self.token_last_seen_maps) != self.n:
+            self.token_last_seen_maps = (self.token_last_seen_maps + [{} for _ in range(self.n)])[
+                : self.n
+            ]
+        if len(self.pending_token_lists) != self.n:
+            self.pending_token_lists = (self.pending_token_lists + [[] for _ in range(self.n)])[
+                : self.n
+            ]
+
+    def _deliver_scheduled_tokens(self, tick: int) -> dict[int, list[tuple[int, dict]]]:
+        """在调度 tick 投递外部或传播来的 token（防回声模式下首次到达/不应期去重）。"""
+        from neurogenesis_lab.learning.episodes import (
+            record_episode_token,
+            touch_token_refractory,
+        )
+
+        self._ensure_token_tracking()
+        delivered: dict[int, list[tuple[int, dict]]] = {}
+        due_ticks = sorted(k for k in self.scheduled_token_events if k <= int(tick))
+        for due_tick in due_ticks:
+            events = self.scheduled_token_events.pop(due_tick, [])
+            for event in events:
+                idx = self._resolve_neuron_index(event.src_id)
+                if idx is None or not self.alive[idx]:
+                    continue
+                if not event.meta.get("propagate_token", True):
+                    continue
+                ep_mem = self.episode_mems[idx]
+                ts_map = self.token_last_seen_maps[idx]
+                if "episode_id" in event.meta and "ep_pos" in event.meta:
+                    is_new = record_episode_token(
+                        ep_mem, event.meta["episode_id"], event.meta["ep_pos"], event.token_id
+                    )
+                else:
+                    is_new = touch_token_refractory(
+                        ts_map, int(event.token_id), int(tick), self.token_refractory_ticks
+                    )
+                if is_new:
+                    self._write_token(idx, int(event.token_id))
+                    delivered.setdefault(idx, []).append((int(event.token_id), dict(event.meta)))
+        return delivered
 
     def _write_token(self, idx: int, token_id: int) -> None:
         if self.n <= 0 or idx < 0 or idx >= self.n:

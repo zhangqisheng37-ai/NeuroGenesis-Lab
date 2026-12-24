@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import numpy as np
 
+from neurogenesis_lab.encoding import Event
 from neurogenesis_lab.vectorized.state import VectorizedState
 
 
 class PropagationMixin(VectorizedState):
     """基于稀疏矩阵切片 + 按延迟分组的批量放电传播。"""
 
-    def _propagate_spikes(self, tick: int, spike_indices: np.ndarray) -> int:
+    def _propagate_spikes(
+        self,
+        tick: int,
+        spike_indices: np.ndarray,
+        new_tokens_by_target: dict[int, list[tuple[int, dict]]] | None = None,
+    ) -> int:
         """批量向量化放电传播 — 使用稀疏矩阵切片 + 按延迟分组调度。
 
         相比逐神经元 getrow + 逐目标 payload 分配，本实现：
@@ -39,6 +45,13 @@ class PropagationMixin(VectorizedState):
 
         # 按 (deliver_tick) 分组累积电流，key: deliver_tick, value: payload 向量
         tick_payloads: dict[int, np.ndarray] = {}
+        packets_by_src: dict[int, list[tuple[int, dict]]] = {}
+        if self.suppress_echo:
+            self._ensure_token_tracking()
+            for s_idx in {int(x) for x in spike_indices}:
+                if 0 <= s_idx < len(self.pending_token_lists):
+                    packets_by_src[s_idx] = self.pending_token_lists[s_idx]
+                    self.pending_token_lists[s_idx] = []
 
         for edge_idx in range(len(coo_w.data)):
             local_src = coo_w.row[edge_idx]
@@ -49,15 +62,33 @@ class PropagationMixin(VectorizedState):
             if not self.alive[target]:
                 continue
 
-            # Token 传播：从源神经元复制最新 token 到目标
+            # Token 传播：防回声模式打包投递自上次放电以来新收到的 token 队列，且与电流同时延迟到达；
+            # 旧模式保持从源神经元复制最新 token 立即写入目标。
             src_idx = int(spike_indices[local_src])
-            src_mem_len = int(self.token_mem_len[src_idx])
-            if src_mem_len > 0:
-                mem_size = self.token_memory.shape[1]
-                src_ptr = int(self.token_mem_ptr[src_idx])
-                src_last = (src_ptr - 1) % mem_size
-                propagated_token = int(self.token_memory[src_idx, src_last])
-                self._write_token(target, propagated_token)
+            if self.suppress_echo:
+                src_new = packets_by_src.get(src_idx)
+                if src_new:
+                    deliver_tick_token = int(tick) + delay
+                    for tok, src_meta in src_new:
+                        t_meta = {k: v for k, v in src_meta.items() if k != "weight"}
+                        t_meta["weight"] = weight
+                        t_meta["propagate_token"] = True
+                        self.scheduled_token_events.setdefault(deliver_tick_token, []).append(
+                            Event(
+                                token_id=tok,
+                                t=deliver_tick_token,
+                                src_id=str(int(target)),
+                                meta=t_meta,
+                            )
+                        )
+            else:
+                src_mem_len = int(self.token_mem_len[src_idx])
+                if src_mem_len > 0:
+                    mem_size = self.token_memory.shape[1]
+                    src_ptr = int(self.token_mem_ptr[src_idx])
+                    src_last = (src_ptr - 1) % mem_size
+                    propagated_token = int(self.token_memory[src_idx, src_last])
+                    self._write_token(target, propagated_token)
 
             deliver_tick = int(tick) + delay
             if deliver_tick not in tick_payloads:

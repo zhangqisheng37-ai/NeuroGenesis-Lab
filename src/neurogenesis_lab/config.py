@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, fields
-from typing import Any, Mapping
-
+from typing import Any
 
 SCHEMA_VERSION = "2.0.0"
 
@@ -297,6 +297,68 @@ class EvolutionParams:
 
 
 @dataclass
+class LearningParams:
+    """自动学习引擎参数（对应 TOML ``[learning]`` 段）。
+
+    Attributes:
+        auto_learn_interval: 每隔多少 tick 执行一次规则学习，> 0，默认 10。
+        min_support: N-gram 规则最小支持度阈值，>= 1，默认 2。
+        max_rules: N-gram 规则库容量上限（LRU 淘汰），>= 1，默认 500。
+        prediction_reward: 预测正确能量奖励，>= 0，默认 0.1。
+        prediction_penalty: 预测错误能量惩罚，>= 0，默认 0.02。
+        use_arithmetic_prior: 奖励与主准确率是否启用内置算术先验，默认 False（纯学习规则）。
+        suppress_echo: 是否启用防回声传播与记忆去重（无新 token 放电不转发旧 token），默认 False。
+        token_refractory_ticks: 非 episode token 写入记忆的同字符不应期（tick），>= 0，默认 8。
+        support_mode: N-gram 支持度统计口径，``"document"`` 按序列去重数神经元，``"frequency"`` 按出现频次。
+        context_predictor: 下一个 token 预测是否使用左侧上下文后缀匹配（trigram/bigram），默认 False。
+        episode_readout: 学习与后缀评估是否按刺激 episode 连续前缀读取，默认 False（读环形缓冲区）。
+        stim_mode: 外部刺激模式，``"single"`` 单表达式周期注入，``"multi_episode"`` 训练集轮询分 episode 注入。
+        train_exprs: 逗号分隔的训练表达式，用于干净探针评估与 ``multi_episode`` 刺激。
+        heldout_exprs: 逗号分隔的留出测试表达式，仅用于泛化评估，绝不注入网络或参与学习。
+    """
+
+    auto_learn_interval: int = 10
+    min_support: int = 2
+    max_rules: int = 500
+    prediction_reward: float = 0.1
+    prediction_penalty: float = 0.02
+    use_arithmetic_prior: bool = False
+    suppress_echo: bool = False
+    token_refractory_ticks: int = 8
+    support_mode: str = "document"
+    context_predictor: bool = False
+    episode_readout: bool = False
+    stim_mode: str = "single"
+    train_exprs: str = ""
+    heldout_exprs: str = ""
+
+    def validate(self) -> list[str]:
+        """校验学习参数的合法性。
+
+        Returns:
+            错误信息列表，空列表表示所有参数合法。
+        """
+        errors: list[str] = []
+        if self.auto_learn_interval <= 0:
+            errors.append(f"auto_learn_interval 必须为正: {self.auto_learn_interval}")
+        if self.min_support < 1:
+            errors.append(f"min_support 必须 >= 1: {self.min_support}")
+        if self.max_rules < 1:
+            errors.append(f"max_rules 必须 >= 1: {self.max_rules}")
+        if self.prediction_reward < 0 or not math.isfinite(self.prediction_reward):
+            errors.append(f"prediction_reward 非法: {self.prediction_reward}")
+        if self.prediction_penalty < 0 or not math.isfinite(self.prediction_penalty):
+            errors.append(f"prediction_penalty 非法: {self.prediction_penalty}")
+        if self.token_refractory_ticks < 0:
+            errors.append(f"token_refractory_ticks 必须 >= 0: {self.token_refractory_ticks}")
+        if self.support_mode not in ("document", "frequency"):
+            errors.append(f"support_mode 非法: {self.support_mode}")
+        if self.stim_mode not in ("single", "multi_episode"):
+            errors.append(f"stim_mode 非法: {self.stim_mode}")
+        return errors
+
+
+@dataclass
 class SimConfig:
     """仿真总配置 — 统一入口，组合所有子配置。
 
@@ -307,6 +369,7 @@ class SimConfig:
         neuron: 神经元参数。
         network: 网络参数。
         evolution: 演化参数。
+        learning: 自动学习参数。
         schema_version: 数据格式版本号。
 
     Example:
@@ -320,6 +383,7 @@ class SimConfig:
     neuron: NeuronParams = field(default_factory=NeuronParams)
     network: NetworkParams = field(default_factory=NetworkParams)
     evolution: EvolutionParams = field(default_factory=EvolutionParams)
+    learning: LearningParams = field(default_factory=LearningParams)
     schema_version: str = SCHEMA_VERSION
 
     def validate(self) -> list[str]:
@@ -338,6 +402,7 @@ class SimConfig:
         errors.extend(self.neuron.validate())
         errors.extend(self.network.validate())
         errors.extend(self.evolution.validate())
+        errors.extend(self.learning.validate())
         return errors
 
     def to_dict(self) -> dict[str, Any]:
@@ -406,7 +471,9 @@ def sim_config_from_dict(data: Mapping[str, Any]) -> SimConfig:
         重建的 SimConfig 实例；未知字段被安全忽略。
     """
     scalar_keys = {
-        f.name for f in fields(SimConfig) if f.name not in ("neuron", "network", "evolution")
+        f.name
+        for f in fields(SimConfig)
+        if f.name not in ("neuron", "network", "evolution", "learning")
     }
     scalar = _filter_dataclass_fields(
         SimConfig, {k: v for k, v in data.items() if k in scalar_keys}
@@ -426,6 +493,7 @@ def sim_config_from_dict(data: Mapping[str, Any]) -> SimConfig:
         neuron=_sub(NeuronParams, "neuron"),
         network=_sub(NetworkParams, "network"),
         evolution=_sub(EvolutionParams, "evolution"),
+        learning=_sub(LearningParams, "learning"),
     )
 
 

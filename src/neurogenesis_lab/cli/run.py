@@ -89,20 +89,57 @@ def _init_network(cfg: SimConfig, args: argparse.Namespace) -> tuple[Network, in
         expr = getattr(args, "expr", "1+2=3") or "1+2=3"
         input_weight = max(0.0, float(getattr(args, "input_weight", 40.0) or 40.0))
         stim_interval = max(1, int(getattr(args, "stim_interval", 5) or 5))
-        tokens = encoder.encode_expr(expr)
-        for tick_start in range(1, cfg.ticks + 1, stim_interval):
-            base_events = encoder.to_events(tokens, src_id=neurons[0].id)
-            scheduled = [
-                Event(
-                    token_id=e.token_id,
-                    t=e.t + tick_start,
-                    src_id=e.src_id,
-                    meta={**e.meta, "weight": input_weight},
-                )
-                for e in base_events
-                if e.t + tick_start <= cfg.ticks
-            ]
-            network.enqueue(scheduled)
+        if cfg.learning.stim_mode == "multi_episode":
+            from neurogenesis_lab.learning.episodes import parse_expr_list
+
+            train_list = parse_expr_list(cfg.learning.train_exprs) or [expr]
+            max_token_len = max(len(encoder.encode_expr(e)) for e in train_list)
+            interval = max(stim_interval, max_token_len)
+            for tick_start in range(1, cfg.ticks + 1, interval):
+                ep_idx = (tick_start - 1) // interval
+                cur_expr = train_list[ep_idx % len(train_list)]
+                tokens = encoder.encode_expr(cur_expr)
+                ep_id = ep_idx + 1
+                scheduled = []
+                for pos_idx, tok in enumerate(tokens):
+                    t_deliver = tick_start + pos_idx
+                    if t_deliver > cfg.ticks:
+                        break
+                    scheduled.append(
+                        Event(
+                            token_id=tok,
+                            t=t_deliver,
+                            src_id=neurons[0].id,
+                            meta={
+                                "symbol": cur_expr[pos_idx],
+                                "weight": input_weight,
+                                "episode_id": ep_id,
+                                "ep_pos": pos_idx,
+                            },
+                        )
+                    )
+                network.enqueue(scheduled)
+        else:
+            tokens = encoder.encode_expr(expr)
+            for tick_start in range(1, cfg.ticks + 1, stim_interval):
+                base_events = encoder.to_events(tokens, src_id=neurons[0].id)
+                ep_id = (tick_start - 1) // stim_interval + 1
+                scheduled = [
+                    Event(
+                        token_id=e.token_id,
+                        t=e.t + tick_start,
+                        src_id=e.src_id,
+                        meta={
+                            **e.meta,
+                            "weight": input_weight,
+                            "episode_id": ep_id,
+                            "ep_pos": e.t - 1,
+                        },
+                    )
+                    for e in base_events
+                    if e.t + tick_start <= cfg.ticks
+                ]
+                network.enqueue(scheduled)
         run_start_tick = 1
         run_end_tick = cfg.ticks
     return network, run_start_tick, run_end_tick
@@ -136,7 +173,7 @@ def _init_logging(
             plot_interval = max(1, int(getattr(args, "plot_interval", 5) or 5))
             live_monitor = LiveMonitor(plot_interval=plot_interval)
             print(f"  实时监控已启用 (更新间隔: {plot_interval} ticks)")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"  警告: 无法启动实时监控 ({exc})")
     checkpoint_interval = max(0, int(getattr(args, "checkpoint_interval", 0) or 0))
     checkpoint_dir = Path(getattr(args, "checkpoint_dir", str(output_dir)) or str(output_dir))
@@ -155,7 +192,7 @@ def _maybe_open_browser(args: argparse.Namespace, url: str) -> None:
         import webbrowser
 
         webbrowser.open(target)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110
         pass
 
 
@@ -168,7 +205,7 @@ def init_live_session(
     try:
         from neurogenesis_lab.live_protocol import TickMessageBuilder, build_init_message
         from neurogenesis_lab.server import LiveControlState, LiveServer, LiveSession
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 无法加载实时监控服务，需安装 web 依赖 ({exc})")
         return None
     host = str(getattr(args, "host", "127.0.0.1") or "127.0.0.1")
@@ -179,7 +216,7 @@ def init_live_session(
     server = LiveServer(host=host, port=port, control=control, init_message=init_message)
     try:
         server.start()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 实时监控服务器启动失败 ({exc})")
         return None
     session = LiveSession(server, control, TickMessageBuilder())
@@ -221,7 +258,24 @@ def _run_simulation_loop(
     live_session: LiveSession | None = None,
 ) -> tuple[float, AutoLearner, bool]:
     """执行主仿真循环。返回 (耗时, 学习器, 是否被提前停止)。"""
-    auto_learner = AutoLearner(discovery=RuleDiscovery(min_support=2))
+    auto_learner = AutoLearner(
+        discovery=RuleDiscovery(
+            min_support=cfg.learning.min_support,
+            support_mode=cfg.learning.support_mode,
+        ),
+        learn_interval=cfg.learning.auto_learn_interval,
+        prediction_reward=cfg.learning.prediction_reward,
+        prediction_penalty=cfg.learning.prediction_penalty,
+        max_rules=cfg.learning.max_rules,
+        use_arithmetic_prior=cfg.learning.use_arithmetic_prior,
+        suppress_echo=cfg.learning.suppress_echo,
+        token_refractory_ticks=cfg.learning.token_refractory_ticks,
+        support_mode=cfg.learning.support_mode,
+        context_predictor=cfg.learning.context_predictor,
+        episode_readout=cfg.learning.episode_readout,
+        train_exprs=cfg.learning.train_exprs,
+        heldout_exprs=cfg.learning.heldout_exprs,
+    )
     t0 = time.time()
     total_ticks = run_end_tick - run_start_tick + 1
     stopped_early = False
@@ -235,6 +289,16 @@ def _run_simulation_loop(
         learn_report = auto_learner.on_tick(t, snapshot, network)
         snapshot["rule_count"] = learn_report["rule_count"]
         snapshot["prediction_accuracy"] = learn_report["prediction_accuracy"]
+        snapshot["rule_accuracy"] = learn_report["rule_accuracy"]
+        snapshot["rule_coverage"] = learn_report["rule_coverage"]
+        snapshot["prior_accuracy"] = learn_report["prior_accuracy"]
+        snapshot["combined_accuracy"] = learn_report["combined_accuracy"]
+        snapshot["heldout_accuracy"] = learn_report["heldout_accuracy"]
+        snapshot["heldout_coverage"] = learn_report["heldout_coverage"]
+        snapshot["heldout_prior_accuracy"] = learn_report["heldout_prior_accuracy"]
+        snapshot["train_probe_accuracy"] = learn_report["train_probe_accuracy"]
+        snapshot["top_token_share"] = learn_report["top_token_share"]
+        snapshot["mean_memory_entropy"] = learn_report["mean_memory_entropy"]
         logger.log_tick(observer, t, snapshot)
         local_progress_tick = t - run_start_tick + 1
         if checkpoint_interval > 0 and local_progress_tick % checkpoint_interval == 0:
@@ -248,11 +312,13 @@ def _run_simulation_loop(
         if local_progress_tick % max(1, total_ticks // 5) == 0:
             alive = snapshot["alive_neurons"]
             pe = snapshot["prediction_error"]
-            acc = learn_report["prediction_accuracy"]
+            rule_acc = learn_report["rule_accuracy"]
+            prior_acc = learn_report["prior_accuracy"]
             rules = learn_report["rule_count"]
             print(
                 f"  tick {local_progress_tick}/{total_ticks} (global={t}): "
-                f"alive={alive}, PE={pe:.4f}, rules={rules}, acc={acc:.3f}"
+                f"alive={alive}, PE={pe:.4f}, rules={rules}, "
+                f"rule_acc={rule_acc:.3f}, prior_acc={prior_acc:.3f}"
             )
     return time.time() - t0, auto_learner, stopped_early
 
@@ -273,14 +339,27 @@ def _print_summary(
     print(f"  存活: {summary['alive_neurons']}/{summary['total_neurons']}")
     print(f"  总放电: {total_spikes}, 总传播: {total_propagations}")
     print(f"  出生: {summary['birth_count']}, 死亡: {summary['death_count']}")
+    print(f"  规则数: {learn_summary['rule_count']} (不含算术先验的内置计算)")
     print(
-        f"  规则数: {learn_summary['rule_count']}, "
-        f"预测准确率: {learn_summary['prediction_accuracy']:.3f}"
+        f"  预测命中率 (评估样本={learn_summary['total_predictions']}): "
+        f"纯规则={learn_summary['rule_accuracy']:.3f}, "
+        f"算术先验={learn_summary['prior_accuracy']:.3f}, "
+        f"旧混合口径={learn_summary['combined_accuracy']:.3f}"
     )
-    print(
-        f"  预测次数: {learn_summary['total_predictions']}, "
-        f"正确: {learn_summary['correct_predictions']}"
-    )
+    print(f"  纯规则预测覆盖率: {learn_summary['rule_coverage']:.3f}")
+    if "heldout_rule_accuracy" in learn_summary:
+        print(
+            f"  干净探针 (训练/留出): "
+            f"训练集纯规则={learn_summary['train_rule_accuracy']:.3f}, "
+            f"留出集纯规则={learn_summary['heldout_rule_accuracy']:.3f} "
+            f"(覆盖率={learn_summary['heldout_rule_coverage']:.3f}), "
+            f"留出集算术先验={learn_summary['heldout_prior_accuracy']:.3f}, "
+            f"留出集精确查表={learn_summary['heldout_miner_accuracy']:.3f}"
+        )
+        print(
+            f"  防刷分指标: top_token_share={learn_summary['top_token_share']:.3f}, "
+            f"mean_memory_entropy={learn_summary['mean_memory_entropy']:.3f}"
+        )
     if total_spikes <= low_activation_threshold or total_propagations <= low_activation_threshold:
         print(
             f"  警告: 低激活（阈值={low_activation_threshold}），"
@@ -324,7 +403,7 @@ def _start_tracking(
         )
         store.save(record)
         return store, record
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 实验追踪初始化失败 ({exc})")
         return None, None
 
@@ -350,12 +429,12 @@ def _finish_tracking(
         record.final_metrics = dict(final_metrics or {})
         record.error = error
         store.save(record)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         print(f"  警告: 实验元数据写入失败 ({exc})")
     finally:
         try:
             store.close()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"  警告: 实验存储关闭失败 ({exc})")
 
 
@@ -365,11 +444,12 @@ def _finalize_run(
     network: Network,
     observer: NetworkObserver,
     logger: ObservabilityLogger,
+    learn_summary: dict[str, Any] | None = None,
 ) -> tuple[EngineSummary, dict[str, Any], Path]:
     """收尾运行，写出摘要并关闭日志。"""
     final_metrics = observer.get_network_metrics(run_end_tick)
     summary = network.get_summary()
-    logger.log_summary(run_end_tick, final_metrics)
+    logger.log_summary(run_end_tick, final_metrics, learn_summary=learn_summary)
     output_path = logger.get_output_path()
     logger.close()
     return summary, final_metrics, output_path
@@ -413,6 +493,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         network=network,
         observer=observer,
         logger=logger,
+        learn_summary=auto_learner.get_summary(),
     )
     _finish_tracking(
         store,

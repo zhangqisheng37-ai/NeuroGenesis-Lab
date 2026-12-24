@@ -130,7 +130,7 @@ def create_web_app(db_path: str = "outputs/experiments.db") -> FastAPI:
 
         try:
             body = await request.json()
-        except Exception:
+        except Exception:  # noqa: BLE001
             body = {}
 
         neuron_count = max(1, int(body.get("neurons", 1000)))
@@ -204,7 +204,7 @@ def create_web_app(db_path: str = "outputs/experiments.db") -> FastAPI:
                     "speedup": round(speedup, 1) if speedup else None,
                 }
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             return JSONResponse({"error": str(exc)}, status_code=500)
 
     # ── 系统信息 API ───────────────────────────────────────────

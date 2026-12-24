@@ -24,8 +24,8 @@ class SpatialGrid:
 
     def _cell_key(self, x: float, y: float) -> tuple[int, int]:
         return (
-            int(math.floor(x / self.cell_size)),
-            int(math.floor(y / self.cell_size)),
+            math.floor(x / self.cell_size),
+            math.floor(y / self.cell_size),
         )
 
     def build(self, positions: np.ndarray) -> None:
@@ -54,7 +54,7 @@ class SpatialGrid:
             半径内的神经元索引列表。
         """
         cx, cy = self._cell_key(x, y)
-        r_cells = int(math.ceil(radius / self.cell_size))
+        r_cells = math.ceil(radius / self.cell_size)
         candidates: list[int] = []
         for dx in range(-r_cells, r_cells + 1):
             for dy in range(-r_cells, r_cells + 1):

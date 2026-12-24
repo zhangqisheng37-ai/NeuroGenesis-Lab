@@ -403,7 +403,7 @@ class ExperimentStore:
         """关闭数据库连接。"""
         self._conn.close()
 
-    def __enter__(self) -> ExperimentStore:
+    def __enter__(self) -> ExperimentStore:  # noqa: PYI034
         return self
 
     def __exit__(

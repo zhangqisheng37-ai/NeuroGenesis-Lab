@@ -332,3 +332,59 @@ class TestAdaptiveDecayUsesConstants:
         result = net._calculate_adaptive_reproduction_share(5)
         expected = max(REPRO_SHARE_MIN, net.reproduction_share * REPRO_SHARE_LOW_MULTIPLIER)
         assert result == expected
+
+
+class TestLearningParamsConfig:
+    """[learning] TOML 配置加载、校验与序列化往返测试"""
+
+    def test_toml_learning_section_consumed_by_config_builder(self, tmp_path) -> None:
+        from argparse import Namespace
+
+        from neurogenesis_lab.cli.config_builder import build_sim_config
+
+        toml_file = tmp_path / "exp.toml"
+        toml_file.write_text(
+            "[simulation]\nticks = 300\nseed = 42\n\n"
+            "[learning]\n"
+            "auto_learn_interval = 5\n"
+            "min_support = 3\n"
+            "max_rules = 1000\n"
+            "prediction_reward = 0.2\n"
+            "prediction_penalty = 0.05\n"
+            "use_arithmetic_prior = false\n",
+            encoding="utf-8",
+        )
+        cfg = build_sim_config(Namespace(config=str(toml_file), ticks=None, seed=None, dt=None))
+
+        assert cfg.learning.auto_learn_interval == 5
+        assert cfg.learning.min_support == 3
+        assert cfg.learning.max_rules == 1000
+        assert cfg.learning.prediction_reward == pytest.approx(0.2)
+        assert cfg.learning.prediction_penalty == pytest.approx(0.05)
+        assert cfg.learning.use_arithmetic_prior is False
+        assert cfg.validate() == []
+        assert sim_config_from_dict(cfg.to_dict()).learning == cfg.learning
+
+    def test_experiment_learning_toml_values_applied(self) -> None:
+        from argparse import Namespace
+        from pathlib import Path
+
+        from neurogenesis_lab.cli.config_builder import build_sim_config
+
+        repo_cfg = Path(__file__).resolve().parents[1] / "experiments" / "experiment_learning.toml"
+        cfg = build_sim_config(Namespace(config=str(repo_cfg), ticks=None, seed=None, dt=None))
+        assert cfg.learning.auto_learn_interval == 5
+        assert cfg.learning.max_rules == 1000
+        assert cfg.learning.prediction_reward == pytest.approx(0.2)
+        assert cfg.learning.prediction_penalty == pytest.approx(0.05)
+
+    def test_learning_params_validation_rejects_invalid_values(self) -> None:
+        from neurogenesis_lab.config import LearningParams
+
+        assert LearningParams(auto_learn_interval=0).validate() != []
+        assert LearningParams(min_support=0).validate() != []
+        assert LearningParams(max_rules=0).validate() != []
+        assert LearningParams(prediction_reward=-0.1).validate() != []
+        assert LearningParams(prediction_penalty=-0.1).validate() != []
+        cfg = SimConfig(learning=LearningParams(max_rules=0))
+        assert any("max_rules" in err for err in cfg.validate())

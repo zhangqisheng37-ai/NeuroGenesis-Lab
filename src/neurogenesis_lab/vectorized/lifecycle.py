@@ -180,6 +180,12 @@ class LifecycleMixin(VectorizedState):
                     self.token_mem_len[slot] = 0
                     self.token_mem_ptr[slot] = 0
                     self.prediction_hits[slot] = 0
+                    if int(slot) < len(self.episode_mems):
+                        self.episode_mems[int(slot)] = {}
+                    if int(slot) < len(self.token_last_seen_maps):
+                        self.token_last_seen_maps[int(slot)] = {}
+                    if int(slot) < len(self.pending_token_lists):
+                        self.pending_token_lists[int(slot)] = []
                     # 继承模型类型
                     self.model_type[slot] = self.model_type[i]
                     self.tau_m[slot] = self.tau_m[i] * (

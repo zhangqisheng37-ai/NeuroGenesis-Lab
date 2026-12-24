@@ -10,13 +10,13 @@ from uuid import uuid4
 from neurogenesis_lab._components import ComponentMixin
 from neurogenesis_lab.config import (
     HERITABLE_ATTRS,
-    SPAWN_POSITION_JITTER,
+    NEURON_MOVE_JITTER,
     NOVELTY_DECAY_STEP,
     NOVELTY_GROWTH_STEP,
-    STATE_NATURAL_DECAY,
-    REWARD_EMOTION_SCALE,
     RECENT_TOKEN_WINDOW,
-    NEURON_MOVE_JITTER,
+    REWARD_EMOTION_SCALE,
+    SPAWN_POSITION_JITTER,
+    STATE_NATURAL_DECAY,
 )
 from neurogenesis_lab.encoding import Event
 
@@ -190,6 +190,9 @@ class Neuron(ComponentMixin):
     last_energy: float = 1.0
     last_event: Event | None = None
     last_reward: float = 0.0
+    episode_mem: dict[int, dict[int, int]] = field(default_factory=dict)
+    token_last_seen: dict[int, int] = field(default_factory=dict)
+    _pending_token_events: list[Event] = field(default_factory=list, init=False, repr=False)
     v: float = -65.0
     u: float = 0.0
     w: float = 0.0
@@ -291,15 +294,18 @@ class Neuron(ComponentMixin):
             delay = int(link.get("delay", 0))
             if weight <= 0:
                 continue
-            if delay < 0:
-                delay = 0
+            delay = max(delay, 0)
             self.propagation_count += 1
+            meta: dict[str, Any] = {"weight": weight, "from": self.id}
+            for key in ("episode_id", "ep_pos", "propagate_token"):
+                if key in event.meta:
+                    meta[key] = event.meta[key]
             emitted.append(
                 Event(
                     token_id=event.token_id,
                     t=base_tick + delay,
                     src_id=neighbor_id,
-                    meta={"weight": weight, "from": self.id},
+                    meta=meta,
                 )
             )
         return emitted
@@ -400,7 +406,7 @@ class Neuron(ComponentMixin):
         )
         return safe_float(score)
 
-    def spawn(self, mutation_scale: float, energy_share: float) -> "Neuron":
+    def spawn(self, mutation_scale: float, energy_share: float) -> Neuron:
         """繁殖子代神经元，继承并变异父代参数。
 
         Args:

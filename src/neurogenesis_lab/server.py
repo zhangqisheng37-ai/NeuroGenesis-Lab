@@ -18,10 +18,11 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -208,7 +209,7 @@ class LiveServer:
         for websocket in list(self._clients):
             try:
                 await websocket.send_json(message)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 dead.append(websocket)
         for websocket in dead:
             self._clients.discard(websocket)
@@ -228,7 +229,7 @@ class LiveServer:
         future = asyncio.run_coroutine_threadsafe(self._broadcast(message), loop)
         try:
             future.result(timeout=timeout)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     @property

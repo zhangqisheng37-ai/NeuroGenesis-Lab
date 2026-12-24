@@ -10,12 +10,15 @@ from neurogenesis_lab.config import ENDANGERED_DECAY_DISCOUNT, PE_SMOOTHING_ALPH
 from neurogenesis_lab.encoding import Event
 from neurogenesis_lab.evolution import update_endangered_mode
 from neurogenesis_lab.network._base import _NetworkAttrs
-from neurogenesis_lab.neuron import calculate_reward, safe_float
+from neurogenesis_lab.neuron import Neuron, calculate_reward, safe_float
 from neurogenesis_lab.protocols import TickSnapshot
 
 
 class NetworkDynamicsMixin(_NetworkAttrs):
     """事件处理、LIF 动力学更新与 tick 统计聚合。"""
+
+    suppress_echo: bool
+    token_refractory_ticks: int
 
     def _process_inputs(
         self, tick: int, dt: float
@@ -57,10 +60,39 @@ class NetworkDynamicsMixin(_NetworkAttrs):
             neuron.start_tick()
             events = inputs.get(neuron.id, [])
             input_current = self.background_current
-            for event in events:
-                neuron.receive(event)
-                w = float(event.meta.get("weight", 1.0))
-                input_current += safe_float(w * self.input_current_scale)
+            new_token_events: list[Event] = []
+            if self.suppress_echo:
+                from neurogenesis_lab.learning.episodes import ensure_neuron_episode_state
+
+                ep_mem, token_seen = ensure_neuron_episode_state(neuron)
+                pending = getattr(neuron, "_pending_token_events", None)
+                if pending is None:
+                    pending = []
+                    neuron._pending_token_events = pending
+                for event in events:
+                    w = float(event.meta.get("weight", 1.0))
+                    input_current += safe_float(w * self.input_current_scale)
+                    token_ev = self._receive_token_honest(
+                        neuron, event, tick, ep_mem, token_seen, self.token_refractory_ticks
+                    )
+                    if token_ev is not None:
+                        new_token_events.append(token_ev)
+                        pending.append(token_ev)
+            else:
+                for event in events:
+                    neuron.receive(event)
+                    w = float(event.meta.get("weight", 1.0))
+                    input_current += safe_float(w * self.input_current_scale)
+                    if "episode_id" in event.meta and "ep_pos" in event.meta:
+                        from neurogenesis_lab.learning.episodes import (
+                            ensure_neuron_episode_state,
+                            record_episode_token,
+                        )
+
+                        ep_mem, _ = ensure_neuron_episode_state(neuron)
+                        record_episode_token(
+                            ep_mem, event.meta["episode_id"], event.meta["ep_pos"], event.token_id
+                        )
 
             spontaneous_spike = False
             if self.spontaneous_spike_rate > 0.0:
@@ -73,7 +105,27 @@ class NetworkDynamicsMixin(_NetworkAttrs):
 
             if spiked:
                 tick_spikes += 1
-                if neuron.last_event is not None:
+                if self.suppress_echo:
+                    pending = getattr(neuron, "_pending_token_events", None) or []
+                    packet = list(pending)
+                    pending.clear()
+                    neuron._pending_token_events = pending
+                    if packet:
+                        for token_ev in packet:
+                            emitted.extend(neuron.emit(token_ev, current_tick=tick))
+                    else:
+                        base_ev = (
+                            neuron.last_event
+                            if neuron.last_event is not None
+                            else Event(
+                                token_id=0, t=tick, src_id=neuron.id, meta={"spontaneous": True}
+                            )
+                        )
+                        pulses = neuron.emit(base_ev, current_tick=tick)
+                        for pulse in pulses:
+                            pulse.meta["propagate_token"] = False
+                        emitted.extend(pulses)
+                elif neuron.last_event is not None:
                     emitted.extend(neuron.emit(neuron.last_event, current_tick=tick))
                 elif spontaneous_spike:
                     emitted.extend(
@@ -92,16 +144,59 @@ class NetworkDynamicsMixin(_NetworkAttrs):
             neuron.energy = max(0.0, neuron.energy - decay)
             if budget_share > 0.0:
                 neuron.energy += budget_share
-            if neuron.energy > self.energy_cap:
-                neuron.energy = self.energy_cap
+            neuron.energy = min(neuron.energy, self.energy_cap)
             energy_loss = max(0.0, neuron.last_energy - neuron.energy)
             reward = calculate_reward(neuron.states["novelty"], energy_loss)
             neuron.apply_reward(reward)
             neuron.finalize_tick(had_input=bool(events))
         return emitted, tick_spikes
 
+    @staticmethod
+    def _receive_token_honest(
+        neuron: Neuron,
+        event: Event,
+        tick: int,
+        ep_mem: dict[int, dict[int, int]],
+        token_seen: dict[int, int],
+        refractory_ticks: int,
+    ) -> Event | None:
+        """防回声接收：纯电流脉冲不入记忆；episode 按位置首次到达去重；非 episode 按不应期去重。
+
+        Returns:
+            若构成一次新的 token 记忆返回该事件（供本 tick 放电传播），否则返回 None。
+        """
+        from neurogenesis_lab.learning.episodes import (
+            record_episode_token,
+            touch_token_refractory,
+        )
+
+        if not event.meta.get("propagate_token", True):
+            neuron.energy = max(0.0, neuron.energy + neuron.input_gain)
+            return None
+
+        token_id = int(event.token_id)
+        if "episode_id" in event.meta and "ep_pos" in event.meta:
+            is_new = record_episode_token(
+                ep_mem, event.meta["episode_id"], event.meta["ep_pos"], token_id
+            )
+        else:
+            is_new = touch_token_refractory(token_seen, token_id, tick, refractory_ticks)
+
+        if not is_new:
+            neuron.energy = max(0.0, neuron.energy + neuron.input_gain)
+            return None
+
+        token_seen[token_id] = tick
+        neuron.receive(event)
+        return event
+
     def _collect_tick_stats(
-        self, *, tick: int, ready_count: int, emitted_count: int, tick_spikes: int
+        self,
+        *,
+        tick: int,
+        ready_count: int,
+        emitted_count: int,
+        tick_spikes: int,
     ) -> TickSnapshot:
         actual_state = self._aggregate_state()
         prediction_error = self._update_prediction_error(actual_state)

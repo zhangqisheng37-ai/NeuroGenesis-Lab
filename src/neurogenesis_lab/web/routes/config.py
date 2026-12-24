@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 
 from neurogenesis_lab.config import (
     EvolutionParams,
+    LearningParams,
     NetworkParams,
     NeuronParams,
     SimConfig,
@@ -67,13 +68,14 @@ def _generate_schema() -> dict[str, dict[str, dict[str, Any]]]:
         ("neuron", NeuronParams),
         ("network", NetworkParams),
         ("evolution", EvolutionParams),
+        ("learning", LearningParams),
     ]:
         fields_schema: dict[str, dict[str, Any]] = {}
         for f in dataclasses.fields(cls):
             if f.name == "schema_version":
                 continue
-            # 跳过组合型子配置字段（simulation 分组下的 neuron/network/evolution）
-            if f.name in ("neuron", "network", "evolution"):
+            # 跳过组合型子配置字段（simulation 分组下的 neuron/network/evolution/learning）
+            if f.name in ("neuron", "network", "evolution", "learning"):
                 continue
             field_info: dict[str, Any] = {
                 "type": _python_type_to_str(f.type),
@@ -170,7 +172,7 @@ async def validate_config(request: Request) -> JSONResponse:
     """
     try:
         config_data: dict[str, Any] = await request.json()
-    except Exception:
+    except Exception:  # noqa: BLE001
         return JSONResponse({"valid": False, "errors": ["请求体不是合法的 JSON"]})
 
     try:
@@ -197,7 +199,7 @@ async def save_config(request: Request) -> JSONResponse:
     """
     try:
         body: dict[str, Any] = await request.json()
-    except Exception:
+    except Exception:  # noqa: BLE001
         return JSONResponse({"error": "请求体不是合法的 JSON"}, status_code=400)
 
     name = body.get("name", "").strip()

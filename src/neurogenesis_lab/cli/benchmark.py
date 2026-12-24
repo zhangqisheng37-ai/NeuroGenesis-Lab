@@ -32,10 +32,10 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
     vnet.init_neurons(neuron_count, energy_init=1.5)
     vnet.connect_knn(k=3)
 
-    t0 = time.time()
+    t0 = time.perf_counter()
     for t in range(1, tick_count + 1):
         vnet.tick(t)
-    vec_time = time.time() - t0
+    vec_time = time.perf_counter() - t0
     vec_summary = vnet.get_summary()
 
     # --- 原始引擎 (较小规模对比) ---
@@ -48,10 +48,10 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
             target = neurons[(i + j) % compare_n]
             net.connect(neuron.id, target.id, weight=1.0, delay=1)
 
-    t0 = time.time()
+    t0 = time.perf_counter()
     for t in range(1, tick_count + 1):
         net.tick(t)
-    orig_time = time.time() - t0
+    orig_time = time.perf_counter() - t0
     orig_summary = net.get_summary()
 
     # --- Rust 并行 LIF 微基准 ---
@@ -59,7 +59,7 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
     voltages = rng.normal(loc=-65.0, scale=2.0, size=rust_size).astype(float).tolist()
     inputs = rng.normal(loc=0.5, scale=1.0, size=rust_size).astype(float).tolist()
     rust_dt = 1.0
-    rust_t0 = time.time()
+    rust_t0 = time.perf_counter()
     rust_backend = "unknown"
     rust_spikes = 0
     rust_v = voltages
@@ -75,7 +75,7 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
             dt=rust_dt,
         )
         rust_spikes += sum(1 for s in spikes if s)
-    rust_time = time.time() - rust_t0
+    rust_time = time.perf_counter() - rust_t0
 
     _print_benchmark_results(
         neuron_count=neuron_count,
@@ -176,16 +176,16 @@ def _print_benchmark_results(
     print("\n结果:")
     print(
         f"  向量化引擎 ({neuron_count} neurons): "
-        f"{vec_time:.3f}s ({tick_count / vec_time:.0f} ticks/s)"
+        f"{vec_time:.3f}s ({tick_count / max(vec_time, 1e-9):.0f} ticks/s)"
     )
     print(
-        f"  原始引擎 ({compare_n} neurons): {orig_time:.3f}s ({tick_count / orig_time:.0f} ticks/s)"
+        f"  原始引擎 ({compare_n} neurons): {orig_time:.3f}s ({tick_count / max(orig_time, 1e-9):.0f} ticks/s)"
     )
     print(
         f"  Rust并行LIF ({rust_size} neurons, backend={rust_backend}): "
-        f"{rust_time:.3f}s ({tick_count / rust_time:.0f} ticks/s), spikes={rust_spikes}"
+        f"{rust_time:.3f}s ({tick_count / max(rust_time, 1e-9):.0f} ticks/s), spikes={rust_spikes}"
     )
-    if compare_n == neuron_count and orig_time > 0:
+    if compare_n == neuron_count and orig_time > 0 and vec_time > 0:
         print(f"  加速比: {orig_time / vec_time:.1f}x")
 
     print("\n对照指标表:")

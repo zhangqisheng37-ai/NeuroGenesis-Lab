@@ -28,13 +28,13 @@ from neurogenesis_lab.learning.rules import (
 )
 
 __all__ = [
-    "_parse_expression",
+    "AutoLearner",
     "MemoryBank",
     "PatternMiner",
     "QueryEngine",
-    "RuleStore",
-    "RuleDiscovery",
     "RuleComposer",
-    "AutoLearner",
+    "RuleDiscovery",
+    "RuleStore",
+    "_parse_expression",
     "mine_pattern_counts_safe",
 ]

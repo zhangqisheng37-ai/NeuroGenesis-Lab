@@ -1,0 +1,73 @@
+{
+  "summary_mean": {
+    "rule_accuracy": 0.6282,
+    "heldout_rule_accuracy": 0.125,
+    "train_rule_accuracy": 0.625,
+    "heldout_miner_accuracy": 0.0,
+    "heldout_prior_accuracy": 1.0,
+    "top_token_share": 0.2,
+    "mean_memory_entropy": 1.0
+  },
+  "runs": [
+    {
+      "seed": 42,
+      "rule_accuracy": 0.6282478903305426,
+      "heldout_rule_accuracy": 0.125,
+      "train_rule_accuracy": 0.625,
+      "heldout_miner_accuracy": 0.0,
+      "heldout_prior_accuracy": 1.0,
+      "top_token_share": 0.2,
+      "mean_memory_entropy": 1.0000000000000002,
+      "rule_count": 53,
+      "alive_final": 30
+    },
+    {
+      "seed": 43,
+      "rule_accuracy": 0.6282478903305426,
+      "heldout_rule_accuracy": 0.125,
+      "train_rule_accuracy": 0.625,
+      "heldout_miner_accuracy": 0.0,
+      "heldout_prior_accuracy": 1.0,
+      "top_token_share": 0.2,
+      "mean_memory_entropy": 1.0000000000000002,
+      "rule_count": 53,
+      "alive_final": 30
+    },
+    {
+      "seed": 44,
+      "rule_accuracy": 0.6282478903305426,
+      "heldout_rule_accuracy": 0.125,
+      "train_rule_accuracy": 0.625,
+      "heldout_miner_accuracy": 0.0,
+      "heldout_prior_accuracy": 1.0,
+      "top_token_share": 0.2,
+      "mean_memory_entropy": 1.0000000000000002,
+      "rule_count": 53,
+      "alive_final": 30
+    },
+    {
+      "seed": 45,
+      "rule_accuracy": 0.6282478903305426,
+      "heldout_rule_accuracy": 0.125,
+      "train_rule_accuracy": 0.625,
+      "heldout_miner_accuracy": 0.0,
+      "heldout_prior_accuracy": 1.0,
+      "top_token_share": 0.2,
+      "mean_memory_entropy": 1.0000000000000002,
+      "rule_count": 53,
+      "alive_final": 30
+    },
+    {
+      "seed": 46,
+      "rule_accuracy": 0.6282478903305426,
+      "heldout_rule_accuracy": 0.125,
+      "train_rule_accuracy": 0.625,
+      "heldout_miner_accuracy": 0.0,
+      "heldout_prior_accuracy": 1.0,
+      "top_token_share": 0.2,
+      "mean_memory_entropy": 1.0000000000000002,
+      "rule_count": 53,
+      "alive_final": 30
+    }
+  ]
+}

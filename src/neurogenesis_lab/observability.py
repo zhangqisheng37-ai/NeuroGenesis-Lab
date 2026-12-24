@@ -1,15 +1,16 @@
-import json
 import gzip
+import json
 import logging
 import threading
 import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, cast
 
 from neurogenesis_lab.config import (
-    SCHEMA_VERSION,
     ASYNC_DRAIN_TIMEOUT,
     ASYNC_JOIN_TIMEOUT,
+    SCHEMA_VERSION,
 )
 from neurogenesis_lab.network import Network
 from neurogenesis_lab.neuron import Neuron
@@ -191,12 +192,12 @@ class AsyncJsonlWriter:
         """落盘一批记录，失败时触发错误回调。"""
         try:
             self._writer.append_many(batch)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             self._lost_records += len(batch)
             if self._on_error is not None:
                 try:
                     self._on_error(exc, batch)
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
             else:
                 _logger.warning(
@@ -438,6 +439,26 @@ class NetworkObserver:
         if include_debug and (self._debug_neuron_ids or self._neuron_filter):
             report["debug"] = self.get_debug_info(tick)
 
+        learning_keys = (
+            "rule_count",
+            "prediction_accuracy",
+            "rule_accuracy",
+            "rule_coverage",
+            "prior_accuracy",
+            "combined_accuracy",
+            "heldout_accuracy",
+            "heldout_coverage",
+            "heldout_prior_accuracy",
+            "train_probe_accuracy",
+            "top_token_share",
+            "mean_memory_entropy",
+        )
+        if snapshot and any(key in snapshot for key in learning_keys):
+            snapshot_dict = cast("dict[str, Any]", snapshot)
+            report["auto_learning"] = {
+                key: snapshot_dict[key] for key in learning_keys if key in snapshot_dict
+            }
+
         return report
 
 
@@ -536,20 +557,28 @@ class ObservabilityLogger:
         report = observer.generate_report(tick, include_debug=self._debug_mode, snapshot=snapshot)
         self._writer.append(report)
 
-    def log_summary(self, total_ticks: int, final_metrics: dict[str, Any]) -> None:
+    def log_summary(
+        self,
+        total_ticks: int,
+        final_metrics: dict[str, Any],
+        learn_summary: dict[str, Any] | None = None,
+    ) -> None:
         """记录仿真结束时的总结信息。
 
         Args:
             total_ticks: 总运行 tick 数。
             final_metrics: 最终指标字典。
+            learn_summary: 可选的 AutoLearner 汇总指标，提供时写入 ``learning_summary``。
         """
         self._rotate_if_needed()
-        summary = {
+        summary: dict[str, Any] = {
             "type": "summary",
             "schema_version": SCHEMA_VERSION,
             "total_ticks": total_ticks,
             "final_metrics": final_metrics,
         }
+        if learn_summary is not None:
+            summary["learning_summary"] = learn_summary
         self._writer.append(summary)
 
     def get_output_path(self) -> Path:
@@ -567,7 +596,7 @@ class ObservabilityLogger:
     def __del__(self) -> None:
         try:
             self.close()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
 

@@ -62,7 +62,10 @@ class VectorizedNetwork(
             if target_idx is None:
                 continue
             scheduled_tick = max(0, int(event.t))
-            self._write_token(target_idx, int(event.token_id))
+            if self.suppress_echo:
+                self.scheduled_token_events.setdefault(scheduled_tick, []).append(event)
+            else:
+                self._write_token(target_idx, int(event.token_id))
             weight = float(event.meta.get("weight", 1.0))
             if not np.isfinite(weight):
                 continue
@@ -226,8 +229,17 @@ class VectorizedNetwork(
         )
 
         combined_inputs, ready_events = self._inject_inputs(tick, dt, input_currents)
+        new_tokens_by_target = (
+            self._deliver_scheduled_tokens(int(tick)) if self.suppress_echo else None
+        )
+        if new_tokens_by_target is not None:
+            self._ensure_token_tracking()
+            for idx, pairs in new_tokens_by_target.items():
+                self.pending_token_lists[idx].extend(pairs)
         alive_mask, spike_indices, tick_spikes = self._vectorized_dynamics_step(dt, combined_inputs)
-        propagation_count = self._propagate_spikes(tick, spike_indices)
+        propagation_count = self._propagate_spikes(
+            tick, spike_indices, new_tokens_by_target=new_tokens_by_target
+        )
         self._update_corpses()
         births, deaths = self._run_vectorized_evolution(tick, alive_mask)
         self.total_spikes += tick_spikes

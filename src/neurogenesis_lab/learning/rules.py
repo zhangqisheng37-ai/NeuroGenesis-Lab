@@ -51,6 +51,41 @@ class RuleStore:
         if key in self.bigram_support:
             self.bigram_support.move_to_end(key)
 
+    def merge_counts(
+        self,
+        trigram_counts: dict[tuple[int, int, int], int],
+        bigram_counts: dict[tuple[int, int], int],
+    ) -> None:
+        """将窗口内统计到的模式计数累加到现有规则库。
+
+        已存在的规则累加支持度并移到末尾（视为本轮仍活跃），新规则追加到末尾；
+        未在本窗口出现的规则保持原位置不动，从而排在 LRU 头部优先被淘汰。
+        """
+        for tri_key, tri_count in trigram_counts.items():
+            self.trigram_support[tri_key] = self.trigram_support.get(tri_key, 0) + tri_count
+            self.trigram_support.move_to_end(tri_key)
+        for bi_key, bi_count in bigram_counts.items():
+            self.bigram_support[bi_key] = self.bigram_support.get(bi_key, 0) + bi_count
+            self.bigram_support.move_to_end(bi_key)
+        self.trigram_total = sum(self.trigram_support.values())
+        self.bigram_total = sum(self.bigram_support.values())
+
+    def evict_lru(self, max_trigrams: int, max_bigrams: int) -> None:
+        """按真 LRU 顺序（从头部最久未使用的一端）将两类规则淘汰至指定容量。
+
+        Args:
+            max_trigrams: trigram 规则最大保留数。
+            max_bigrams: bigram 规则最大保留数。
+        """
+        tri_cap = max(0, max_trigrams)
+        bi_cap = max(0, max_bigrams)
+        while len(self.trigram_support) > tri_cap:
+            self.trigram_support.popitem(last=False)
+        while len(self.bigram_support) > bi_cap:
+            self.bigram_support.popitem(last=False)
+        self.trigram_total = sum(self.trigram_support.values())
+        self.bigram_total = sum(self.bigram_support.values())
+
     def trigram_confidence(self, trigram: tuple[int, int, int]) -> float:
         """返回 trigram 规则的置信度。
 
@@ -159,23 +194,45 @@ class RuleDiscovery:
     """
 
     min_support: int = 2
+    support_mode: str = "document"
+
+    def _mine(self, samples: list[list[int]]) -> tuple[dict, dict]:
+        if self.support_mode == "document":
+            tri, bi, _backend = mine_pattern_counts_safe(samples, self.min_support)
+        else:
+            tri, bi, _backend = mine_pattern_counts_safe(
+                samples, self.min_support, support_mode=self.support_mode
+            )
+        return tri, bi
 
     def discover(self, samples: list[list[int]]) -> RuleStore:
         """从样本序列中发现规则并返回规则库。
 
         Args:
-            samples: token 序列列表，每个元素为一条 token ID 序列。
+            samples: 样本序列列表，每个元素为一条 token ID 序列。
 
         Returns:
             包含 trigram 和 bigram 规则的 RuleStore 实例。
         """
-        filtered_trigrams, filtered_bigrams, _backend = mine_pattern_counts_safe(
-            samples, self.min_support
-        )
+        filtered_trigrams, filtered_bigrams = self._mine(samples)
         return RuleStore(
             trigram_support=OrderedDict(filtered_trigrams),
             bigram_support=OrderedDict(filtered_bigrams),
         )
+
+    def accumulate(self, store: RuleStore, samples: list[list[int]]) -> RuleStore:
+        """在现有 ``store`` 基础上增量累积窗口样本的 N-gram 支持度。
+
+        Args:
+            store: 待更新的规则库（原地修改并返回）。
+            samples: 本学习窗口内的 token 序列列表。
+
+        Returns:
+            更新后的同一个 ``RuleStore`` 实例。
+        """
+        filtered_trigrams, filtered_bigrams = self._mine(samples)
+        store.merge_counts(filtered_trigrams, filtered_bigrams)
+        return store
 
 
 @dataclass
@@ -192,6 +249,20 @@ class RuleComposer:
     store: RuleStore
     # 冲突处理策略: "highest_support" | "weighted_score"
     conflict_strategy: str = "highest_support"
+    # True 时末尾续写按左侧上下文后缀（最多 2 token 上下文）查 trigram/bigram，而非只看左邻 1 个 token
+    context_predictor: bool = False
+    _tri_ctx_best: dict[tuple[int, int], tuple[int, int]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    def __post_init__(self) -> None:
+        if self.context_predictor:
+            best: dict[tuple[int, int], tuple[int, int]] = {}
+            for (a, b, c), support in self.store.trigram_support.items():
+                prev = best.get((a, b))
+                if prev is None or support > prev[1]:
+                    best[(a, b)] = (c, support)
+            self._tri_ctx_best = best
 
     _ASCII_DIGIT_0 = ord("0")  # 48
     _ASCII_DIGIT_9 = ord("9")  # 57
@@ -241,19 +312,18 @@ class RuleComposer:
     def _apply_simple_multiply(self, sequence: list[int], missing_token: int) -> list[int] | None:
         return self._apply_arithmetic(sequence, missing_token, "*", ord("*"), lambda a, b: a * b)
 
-    def apply(self, sequence: list[int], missing_token: int = -1) -> list[int]:
-        """填充序列中的缺失 token。
+    def apply_arithmetic_prior(self, sequence: list[int], missing_token: int = -1) -> list[int]:
+        """仅使用内置硬编码算术先验（单位数加减乘）尝试填充末尾缺失 token。
 
-        优先尝试直接算术运算，失败后回退到 trigram/bigram 规则推理。
+        先验不适用时原样返回（保留 ``missing_token``），不访问规则库。
 
         Args:
-            sequence: 输入 token 序列，缺失位置用 missing_token 标记。
+            sequence: 输入 token 序列。
             missing_token: 缺失占位符值，默认 -1。
 
         Returns:
             填充后的 token 序列副本。
         """
-        # 尝试直接运算
         for op_handler in [
             self._apply_simple_addition,
             self._apply_simple_subtraction,
@@ -262,8 +332,35 @@ class RuleComposer:
             direct = op_handler(sequence, missing_token)
             if direct is not None:
                 return direct
+        return list(sequence)
 
-        # 基于规则填充
+    def predict_next_from_context(self, context: list[int]) -> int | None:
+        """用左侧上下文预测下一个 token：优先 2-token 上下文（trigram），回退 1-token（bigram）。
+
+        相比 ``most_common_next`` 只看 ``'='`` 一个左邻字符，本方法在上下文为 ``['2', '=']``
+        时能匹配 trigram ``(50, 61, 51)`` 学到 `'2=' -> '3'``，训练过的式子可被补全。
+        """
+        if len(context) >= 2:
+            left_a, left_b = context[-2], context[-1]
+            hit = self._tri_ctx_best.get((left_a, left_b))
+            if hit is not None:
+                token, _support = hit
+                self.store._touch_trigram((left_a, left_b, token))
+                return token
+        if context:
+            return self.store.most_common_next(context[-1])
+        return None
+
+    def apply_rule_based(self, sequence: list[int], missing_token: int = -1) -> list[int]:
+        """仅使用规则库（trigram/bigram 统计规则）填充缺失 token，不调用算术先验。
+
+        Args:
+            sequence: 输入 token 序列。
+            missing_token: 缺失占位符值，默认 -1。
+
+        Returns:
+            填充后的 token 序列副本；无匹配规则时保留 ``missing_token``。
+        """
         filled = list(sequence)
         for index, token in enumerate(filled):
             if token != missing_token:
@@ -275,11 +372,42 @@ class RuleComposer:
                 if candidate is not None:
                     filled[index] = candidate
                     continue
+            if self.context_predictor and (right is None or right == missing_token):
+                candidate = self.predict_next_from_context(filled[:index])
+                if candidate is not None:
+                    filled[index] = candidate
+                    continue
             if left is not None:
                 candidate = self.store.most_common_next(left)
                 if candidate is not None:
                     filled[index] = candidate
         return filled
+
+    def apply(
+        self,
+        sequence: list[int],
+        missing_token: int = -1,
+        *,
+        use_arithmetic_prior: bool = True,
+    ) -> list[int]:
+        """填充序列中的缺失 token。
+
+        ``use_arithmetic_prior=True``（默认，向后兼容）时优先尝试内置直接算术运算，
+        失败后回退到 trigram/bigram 规则推理；设为 ``False`` 时仅使用学习到的规则库。
+
+        Args:
+            sequence: 输入 token 序列，缺失位置用 missing_token 标记。
+            missing_token: 缺失占位符值，默认 -1。
+            use_arithmetic_prior: 是否启用内置算术先验，默认 True。
+
+        Returns:
+            填充后的 token 序列副本。
+        """
+        if use_arithmetic_prior:
+            prior_filled = self.apply_arithmetic_prior(sequence, missing_token)
+            if prior_filled != sequence:
+                return prior_filled
+        return self.apply_rule_based(sequence, missing_token)
 
     def apply_with_explanation(self, sequence: list[int], missing_token: int = -1) -> dict:
         """推理并返回每步命中的规则详情。
