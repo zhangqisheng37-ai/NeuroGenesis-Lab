@@ -35,7 +35,8 @@ jobs:
       - name: Build and install rust extension via maturin
         shell: bash
         run: |
-          python -m maturin develop --release --manifest-path rust_src/neurogenesis_core/Cargo.toml
+          python -m maturin build --release --manifest-path rust_src/neurogenesis_core/Cargo.toml --out dist
+          python -m pip install --force-reinstall --no-deps dist/*.whl
 
       - name: Runtime info check
         shell: bash

@@ -24,6 +24,7 @@ dev = [
   "mypy>=1.10",
   "fastapi>=0.110",
   "uvicorn>=0.29",
+  "jinja2>=3.0",
   "httpx>=0.27",
 ]
 docs = [
@@ -66,3 +67,7 @@ disallow_incomplete_defs = true
 check_untyped_defs = true
 warn_unused_ignores = true
 no_implicit_optional = true
+
+[[tool.mypy.overrides]]
+module = ["matplotlib", "matplotlib.*"]
+ignore_missing_imports = true
