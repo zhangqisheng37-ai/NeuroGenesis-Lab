@@ -96,19 +96,32 @@ def parallel_lif_tick_safe(
 def mine_pattern_counts_safe(
     samples: list[list[int]],
     min_support: int,
+    *,
+    support_mode: str = "document",
 ) -> tuple[dict[tuple[int, int, int], int], dict[tuple[int, int], int], str]:
     """N-gram 模式挖掘包装。
+
+    Args:
+        samples: 样本 token 序列列表。
+        min_support: 最小支持度阈值（>= 1）。
+        support_mode: ``"document"`` 每条序列内按 set 去重（按神经元数人头）；
+            ``"frequency"`` 按序列内实际出现次数累计支持度。
 
     返回: (trigram_support, bigram_support, backend)
     backend 为 "rust" 或 "python-fallback"。
     """
     if min_support < 1:
         raise ValueError("min_support must be >= 1")
+    if support_mode not in ("document", "frequency"):
+        raise ValueError(f"support_mode must be 'document' or 'frequency', got {support_mode}")
 
     core_mod = core
     if core_mod is not None and HAS_RUST_CORE and hasattr(core_mod, "mine_pattern_counts"):
         try:
-            tri_rows, bi_rows = core_mod.mine_pattern_counts(samples, min_support)
+            if support_mode == "document":
+                tri_rows, bi_rows = core_mod.mine_pattern_counts(samples, min_support)
+            else:
+                tri_rows, bi_rows = core_mod.mine_pattern_counts(samples, min_support, support_mode)
             rust_trigram_support = {
                 (int(a), int(b), int(c)): int(support) for a, b, c, support in tri_rows
             }
@@ -117,20 +130,35 @@ def mine_pattern_counts_safe(
         except Exception as exc:  # noqa: BLE001 - Rust 运行期错误必须降级而非崩溃
             _logger.warning("Rust mine_pattern_counts 调用失败，回退 Python 实现: %s", exc)
 
+    from collections import Counter
+
     trigram_support: dict[tuple[int, int, int], int] = {}
     bigram_support: dict[tuple[int, int], int] = {}
     for sequence in samples:
-        trigrams = {
-            (sequence[index], sequence[index + 1], sequence[index + 2])
-            for index in range(max(0, len(sequence) - 2))
-        }
-        bigrams = {
-            (sequence[index], sequence[index + 1]) for index in range(max(0, len(sequence) - 1))
-        }
-        for trigram in trigrams:
-            trigram_support[trigram] = trigram_support.get(trigram, 0) + 1
-        for bigram in bigrams:
-            bigram_support[bigram] = bigram_support.get(bigram, 0) + 1
+        if support_mode == "document":
+            trigram_iter = {
+                (sequence[index], sequence[index + 1], sequence[index + 2])
+                for index in range(max(0, len(sequence) - 2))
+            }
+            bigram_iter = {
+                (sequence[index], sequence[index + 1]) for index in range(max(0, len(sequence) - 1))
+            }
+            for trigram in trigram_iter:
+                trigram_support[trigram] = trigram_support.get(trigram, 0) + 1
+            for bigram in bigram_iter:
+                bigram_support[bigram] = bigram_support.get(bigram, 0) + 1
+        else:
+            tri_counts = Counter(
+                (sequence[index], sequence[index + 1], sequence[index + 2])
+                for index in range(max(0, len(sequence) - 2))
+            )
+            bi_counts = Counter(
+                (sequence[index], sequence[index + 1]) for index in range(max(0, len(sequence) - 1))
+            )
+            for trigram, cnt in tri_counts.items():
+                trigram_support[trigram] = trigram_support.get(trigram, 0) + cnt
+            for bigram, cnt in bi_counts.items():
+                bigram_support[bigram] = bigram_support.get(bigram, 0) + cnt
 
     trigram_support = {
         trigram: support for trigram, support in trigram_support.items() if support >= min_support

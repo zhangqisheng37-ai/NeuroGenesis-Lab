@@ -445,6 +445,12 @@ class NetworkObserver:
             "rule_coverage",
             "prior_accuracy",
             "combined_accuracy",
+            "heldout_accuracy",
+            "heldout_coverage",
+            "heldout_prior_accuracy",
+            "train_probe_accuracy",
+            "top_token_share",
+            "mean_memory_entropy",
         )
         if snapshot and any(key in snapshot for key in learning_keys):
             snapshot_dict = cast("dict[str, Any]", snapshot)

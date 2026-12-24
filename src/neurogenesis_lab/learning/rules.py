@@ -194,19 +194,27 @@ class RuleDiscovery:
     """
 
     min_support: int = 2
+    support_mode: str = "document"
+
+    def _mine(self, samples: list[list[int]]) -> tuple[dict, dict]:
+        if self.support_mode == "document":
+            tri, bi, _backend = mine_pattern_counts_safe(samples, self.min_support)
+        else:
+            tri, bi, _backend = mine_pattern_counts_safe(
+                samples, self.min_support, support_mode=self.support_mode
+            )
+        return tri, bi
 
     def discover(self, samples: list[list[int]]) -> RuleStore:
         """从样本序列中发现规则并返回规则库。
 
         Args:
-            samples: token 序列列表，每个元素为一条 token ID 序列。
+            samples: 样本序列列表，每个元素为一条 token ID 序列。
 
         Returns:
             包含 trigram 和 bigram 规则的 RuleStore 实例。
         """
-        filtered_trigrams, filtered_bigrams, _backend = mine_pattern_counts_safe(
-            samples, self.min_support
-        )
+        filtered_trigrams, filtered_bigrams = self._mine(samples)
         return RuleStore(
             trigram_support=OrderedDict(filtered_trigrams),
             bigram_support=OrderedDict(filtered_bigrams),
@@ -215,9 +223,6 @@ class RuleDiscovery:
     def accumulate(self, store: RuleStore, samples: list[list[int]]) -> RuleStore:
         """在现有 ``store`` 基础上增量累积窗口样本的 N-gram 支持度。
 
-        与 ``discover`` 每次全量新建规则库不同，本方法保留跨窗口累积的支持度，
-        并维护真实的访问顺序供 LRU 淘汰使用。
-
         Args:
             store: 待更新的规则库（原地修改并返回）。
             samples: 本学习窗口内的 token 序列列表。
@@ -225,9 +230,7 @@ class RuleDiscovery:
         Returns:
             更新后的同一个 ``RuleStore`` 实例。
         """
-        filtered_trigrams, filtered_bigrams, _backend = mine_pattern_counts_safe(
-            samples, self.min_support
-        )
+        filtered_trigrams, filtered_bigrams = self._mine(samples)
         store.merge_counts(filtered_trigrams, filtered_bigrams)
         return store
 
@@ -246,6 +249,20 @@ class RuleComposer:
     store: RuleStore
     # 冲突处理策略: "highest_support" | "weighted_score"
     conflict_strategy: str = "highest_support"
+    # True 时末尾续写按左侧上下文后缀（最多 2 token 上下文）查 trigram/bigram，而非只看左邻 1 个 token
+    context_predictor: bool = False
+    _tri_ctx_best: dict[tuple[int, int], tuple[int, int]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    def __post_init__(self) -> None:
+        if self.context_predictor:
+            best: dict[tuple[int, int], tuple[int, int]] = {}
+            for (a, b, c), support in self.store.trigram_support.items():
+                prev = best.get((a, b))
+                if prev is None or support > prev[1]:
+                    best[(a, b)] = (c, support)
+            self._tri_ctx_best = best
 
     _ASCII_DIGIT_0 = ord("0")  # 48
     _ASCII_DIGIT_9 = ord("9")  # 57
@@ -317,6 +334,23 @@ class RuleComposer:
                 return direct
         return list(sequence)
 
+    def predict_next_from_context(self, context: list[int]) -> int | None:
+        """用左侧上下文预测下一个 token：优先 2-token 上下文（trigram），回退 1-token（bigram）。
+
+        相比 ``most_common_next`` 只看 ``'='`` 一个左邻字符，本方法在上下文为 ``['2', '=']``
+        时能匹配 trigram ``(50, 61, 51)`` 学到 `'2=' -> '3'``，训练过的式子可被补全。
+        """
+        if len(context) >= 2:
+            left_a, left_b = context[-2], context[-1]
+            hit = self._tri_ctx_best.get((left_a, left_b))
+            if hit is not None:
+                token, _support = hit
+                self.store._touch_trigram((left_a, left_b, token))
+                return token
+        if context:
+            return self.store.most_common_next(context[-1])
+        return None
+
     def apply_rule_based(self, sequence: list[int], missing_token: int = -1) -> list[int]:
         """仅使用规则库（trigram/bigram 统计规则）填充缺失 token，不调用算术先验。
 
@@ -335,6 +369,11 @@ class RuleComposer:
             right = filled[index + 1] if index + 1 < len(filled) else None
             if left is not None and right is not None and right != missing_token:
                 candidate = self.store.most_common_middle(left, right)
+                if candidate is not None:
+                    filled[index] = candidate
+                    continue
+            if self.context_predictor and (right is None or right == missing_token):
+                candidate = self.predict_next_from_context(filled[:index])
                 if candidate is not None:
                     filled[index] = candidate
                     continue

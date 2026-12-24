@@ -31,6 +31,12 @@ class TickSnapshot(TypedDict, total=False):
     rule_coverage: float
     prior_accuracy: float
     combined_accuracy: float
+    heldout_accuracy: float
+    heldout_coverage: float
+    heldout_prior_accuracy: float
+    train_probe_accuracy: float
+    top_token_share: float
+    mean_memory_entropy: float
 
 
 class EngineSummary(TypedDict, total=False):

@@ -106,6 +106,8 @@ class Network(
     schema_version: str = SCHEMA_VERSION
     corpse_pool: CorpsePool = field(default_factory=CorpsePool)
     corpse_pool_max_size: int = 2048
+    suppress_echo: bool = False
+    token_refractory_ticks: int = 8
 
     def connect_by_proximity(self, radius: float = 5.0, max_links_per_neuron: int = 5) -> None:
         """基于空间距离自动建立连接，权重与距离成反比。

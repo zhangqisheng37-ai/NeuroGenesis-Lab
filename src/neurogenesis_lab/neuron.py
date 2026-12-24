@@ -190,6 +190,9 @@ class Neuron(ComponentMixin):
     last_energy: float = 1.0
     last_event: Event | None = None
     last_reward: float = 0.0
+    episode_mem: dict[int, dict[int, int]] = field(default_factory=dict)
+    token_last_seen: dict[int, int] = field(default_factory=dict)
+    _pending_token_events: list[Event] = field(default_factory=list, init=False, repr=False)
     v: float = -65.0
     u: float = 0.0
     w: float = 0.0
@@ -294,12 +297,16 @@ class Neuron(ComponentMixin):
             if delay < 0:
                 delay = 0
             self.propagation_count += 1
+            meta: dict[str, Any] = {"weight": weight, "from": self.id}
+            for key in ("episode_id", "ep_pos", "propagate_token"):
+                if key in event.meta:
+                    meta[key] = event.meta[key]
             emitted.append(
                 Event(
                     token_id=event.token_id,
                     t=base_tick + delay,
                     src_id=neighbor_id,
-                    meta={"weight": weight, "from": self.id},
+                    meta=meta,
                 )
             )
         return emitted

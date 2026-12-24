@@ -89,20 +89,57 @@ def _init_network(cfg: SimConfig, args: argparse.Namespace) -> tuple[Network, in
         expr = getattr(args, "expr", "1+2=3") or "1+2=3"
         input_weight = max(0.0, float(getattr(args, "input_weight", 40.0) or 40.0))
         stim_interval = max(1, int(getattr(args, "stim_interval", 5) or 5))
-        tokens = encoder.encode_expr(expr)
-        for tick_start in range(1, cfg.ticks + 1, stim_interval):
-            base_events = encoder.to_events(tokens, src_id=neurons[0].id)
-            scheduled = [
-                Event(
-                    token_id=e.token_id,
-                    t=e.t + tick_start,
-                    src_id=e.src_id,
-                    meta={**e.meta, "weight": input_weight},
-                )
-                for e in base_events
-                if e.t + tick_start <= cfg.ticks
-            ]
-            network.enqueue(scheduled)
+        if cfg.learning.stim_mode == "multi_episode":
+            from neurogenesis_lab.learning.episodes import parse_expr_list
+
+            train_list = parse_expr_list(cfg.learning.train_exprs) or [expr]
+            max_token_len = max(len(encoder.encode_expr(e)) for e in train_list)
+            interval = max(stim_interval, max_token_len)
+            for tick_start in range(1, cfg.ticks + 1, interval):
+                ep_idx = (tick_start - 1) // interval
+                cur_expr = train_list[ep_idx % len(train_list)]
+                tokens = encoder.encode_expr(cur_expr)
+                ep_id = ep_idx + 1
+                scheduled = []
+                for pos_idx, tok in enumerate(tokens):
+                    t_deliver = tick_start + pos_idx
+                    if t_deliver > cfg.ticks:
+                        break
+                    scheduled.append(
+                        Event(
+                            token_id=tok,
+                            t=t_deliver,
+                            src_id=neurons[0].id,
+                            meta={
+                                "symbol": cur_expr[pos_idx],
+                                "weight": input_weight,
+                                "episode_id": ep_id,
+                                "ep_pos": pos_idx,
+                            },
+                        )
+                    )
+                network.enqueue(scheduled)
+        else:
+            tokens = encoder.encode_expr(expr)
+            for tick_start in range(1, cfg.ticks + 1, stim_interval):
+                base_events = encoder.to_events(tokens, src_id=neurons[0].id)
+                ep_id = (tick_start - 1) // stim_interval + 1
+                scheduled = [
+                    Event(
+                        token_id=e.token_id,
+                        t=e.t + tick_start,
+                        src_id=e.src_id,
+                        meta={
+                            **e.meta,
+                            "weight": input_weight,
+                            "episode_id": ep_id,
+                            "ep_pos": e.t - 1,
+                        },
+                    )
+                    for e in base_events
+                    if e.t + tick_start <= cfg.ticks
+                ]
+                network.enqueue(scheduled)
         run_start_tick = 1
         run_end_tick = cfg.ticks
     return network, run_start_tick, run_end_tick
@@ -222,12 +259,22 @@ def _run_simulation_loop(
 ) -> tuple[float, AutoLearner, bool]:
     """执行主仿真循环。返回 (耗时, 学习器, 是否被提前停止)。"""
     auto_learner = AutoLearner(
-        discovery=RuleDiscovery(min_support=cfg.learning.min_support),
+        discovery=RuleDiscovery(
+            min_support=cfg.learning.min_support,
+            support_mode=cfg.learning.support_mode,
+        ),
         learn_interval=cfg.learning.auto_learn_interval,
         prediction_reward=cfg.learning.prediction_reward,
         prediction_penalty=cfg.learning.prediction_penalty,
         max_rules=cfg.learning.max_rules,
         use_arithmetic_prior=cfg.learning.use_arithmetic_prior,
+        suppress_echo=cfg.learning.suppress_echo,
+        token_refractory_ticks=cfg.learning.token_refractory_ticks,
+        support_mode=cfg.learning.support_mode,
+        context_predictor=cfg.learning.context_predictor,
+        episode_readout=cfg.learning.episode_readout,
+        train_exprs=cfg.learning.train_exprs,
+        heldout_exprs=cfg.learning.heldout_exprs,
     )
     t0 = time.time()
     total_ticks = run_end_tick - run_start_tick + 1
@@ -246,6 +293,12 @@ def _run_simulation_loop(
         snapshot["rule_coverage"] = learn_report["rule_coverage"]
         snapshot["prior_accuracy"] = learn_report["prior_accuracy"]
         snapshot["combined_accuracy"] = learn_report["combined_accuracy"]
+        snapshot["heldout_accuracy"] = learn_report["heldout_accuracy"]
+        snapshot["heldout_coverage"] = learn_report["heldout_coverage"]
+        snapshot["heldout_prior_accuracy"] = learn_report["heldout_prior_accuracy"]
+        snapshot["train_probe_accuracy"] = learn_report["train_probe_accuracy"]
+        snapshot["top_token_share"] = learn_report["top_token_share"]
+        snapshot["mean_memory_entropy"] = learn_report["mean_memory_entropy"]
         logger.log_tick(observer, t, snapshot)
         local_progress_tick = t - run_start_tick + 1
         if checkpoint_interval > 0 and local_progress_tick % checkpoint_interval == 0:
@@ -294,6 +347,19 @@ def _print_summary(
         f"旧混合口径={learn_summary['combined_accuracy']:.3f}"
     )
     print(f"  纯规则预测覆盖率: {learn_summary['rule_coverage']:.3f}")
+    if "heldout_rule_accuracy" in learn_summary:
+        print(
+            f"  干净探针 (训练/留出): "
+            f"训练集纯规则={learn_summary['train_rule_accuracy']:.3f}, "
+            f"留出集纯规则={learn_summary['heldout_rule_accuracy']:.3f} "
+            f"(覆盖率={learn_summary['heldout_rule_coverage']:.3f}), "
+            f"留出集算术先验={learn_summary['heldout_prior_accuracy']:.3f}, "
+            f"留出集精确查表={learn_summary['heldout_miner_accuracy']:.3f}"
+        )
+        print(
+            f"  防刷分指标: top_token_share={learn_summary['top_token_share']:.3f}, "
+            f"mean_memory_entropy={learn_summary['mean_memory_entropy']:.3f}"
+        )
     if total_spikes <= low_activation_threshold or total_propagations <= low_activation_threshold:
         print(
             f"  警告: 低激活（阈值={low_activation_threshold}），"

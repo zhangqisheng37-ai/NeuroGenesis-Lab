@@ -307,6 +307,14 @@ class LearningParams:
         prediction_reward: 预测正确能量奖励，>= 0，默认 0.1。
         prediction_penalty: 预测错误能量惩罚，>= 0，默认 0.02。
         use_arithmetic_prior: 奖励与主准确率是否启用内置算术先验，默认 False（纯学习规则）。
+        suppress_echo: 是否启用防回声传播与记忆去重（无新 token 放电不转发旧 token），默认 False。
+        token_refractory_ticks: 非 episode token 写入记忆的同字符不应期（tick），>= 0，默认 8。
+        support_mode: N-gram 支持度统计口径，``"document"`` 按序列去重数神经元，``"frequency"`` 按出现频次。
+        context_predictor: 下一个 token 预测是否使用左侧上下文后缀匹配（trigram/bigram），默认 False。
+        episode_readout: 学习与后缀评估是否按刺激 episode 连续前缀读取，默认 False（读环形缓冲区）。
+        stim_mode: 外部刺激模式，``"single"`` 单表达式周期注入，``"multi_episode"`` 训练集轮询分 episode 注入。
+        train_exprs: 逗号分隔的训练表达式，用于干净探针评估与 ``multi_episode`` 刺激。
+        heldout_exprs: 逗号分隔的留出测试表达式，仅用于泛化评估，绝不注入网络或参与学习。
     """
 
     auto_learn_interval: int = 10
@@ -315,6 +323,14 @@ class LearningParams:
     prediction_reward: float = 0.1
     prediction_penalty: float = 0.02
     use_arithmetic_prior: bool = False
+    suppress_echo: bool = False
+    token_refractory_ticks: int = 8
+    support_mode: str = "document"
+    context_predictor: bool = False
+    episode_readout: bool = False
+    stim_mode: str = "single"
+    train_exprs: str = ""
+    heldout_exprs: str = ""
 
     def validate(self) -> list[str]:
         """校验学习参数的合法性。
@@ -333,6 +349,12 @@ class LearningParams:
             errors.append(f"prediction_reward 非法: {self.prediction_reward}")
         if self.prediction_penalty < 0 or not math.isfinite(self.prediction_penalty):
             errors.append(f"prediction_penalty 非法: {self.prediction_penalty}")
+        if self.token_refractory_ticks < 0:
+            errors.append(f"token_refractory_ticks 必须 >= 0: {self.token_refractory_ticks}")
+        if self.support_mode not in ("document", "frequency"):
+            errors.append(f"support_mode 非法: {self.support_mode}")
+        if self.stim_mode not in ("single", "multi_episode"):
+            errors.append(f"stim_mode 非法: {self.stim_mode}")
         return errors
 
 

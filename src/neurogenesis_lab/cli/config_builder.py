@@ -53,6 +53,13 @@ def _as_float(values: dict[str, Any], key: str, default: float) -> float:
     return float(value)
 
 
+def _as_str(values: dict[str, Any], key: str, default: str) -> str:
+    value = values.get(key, default)
+    if not isinstance(value, str):
+        raise TypeError(f"配置项 {key} 必须是 str")
+    return value
+
+
 def _as_bool(values: dict[str, Any], key: str, default: bool) -> bool:
     value = values.get(key, default)
     if not isinstance(value, bool):
@@ -182,6 +189,18 @@ def build_sim_config(args: argparse.Namespace) -> SimConfig:
                 use_arithmetic_prior=_as_bool(
                     learning, "use_arithmetic_prior", cfg.learning.use_arithmetic_prior
                 ),
+                suppress_echo=_as_bool(learning, "suppress_echo", cfg.learning.suppress_echo),
+                token_refractory_ticks=_as_int(
+                    learning, "token_refractory_ticks", cfg.learning.token_refractory_ticks
+                ),
+                support_mode=_as_str(learning, "support_mode", cfg.learning.support_mode),
+                context_predictor=_as_bool(
+                    learning, "context_predictor", cfg.learning.context_predictor
+                ),
+                episode_readout=_as_bool(learning, "episode_readout", cfg.learning.episode_readout),
+                stim_mode=_as_str(learning, "stim_mode", cfg.learning.stim_mode),
+                train_exprs=_as_str(learning, "train_exprs", cfg.learning.train_exprs),
+                heldout_exprs=_as_str(learning, "heldout_exprs", cfg.learning.heldout_exprs),
             ),
         )
     # 命令行覆盖

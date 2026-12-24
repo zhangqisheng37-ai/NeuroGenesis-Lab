@@ -306,37 +306,66 @@ pub fn parallel_lif_tick(
 }
 
 #[pyfunction]
+#[pyo3(signature = (samples, min_support, support_mode=None))]
 pub fn mine_pattern_counts(
     samples: Vec<Vec<i64>>,
     min_support: usize,
+    support_mode: Option<&str>,
 ) -> PyResult<(Vec<(i64, i64, i64, usize)>, Vec<(i64, i64, usize)>)> {
     if min_support == 0 {
         return Err(PyValueError::new_err("min_support must be >= 1"));
+    }
+    let mode = support_mode.unwrap_or("document");
+    if mode != "document" && mode != "frequency" {
+        return Err(PyValueError::new_err(
+            "support_mode must be 'document' or 'frequency'",
+        ));
     }
 
     let mut trigram_support: HashMap<(i64, i64, i64), usize> = HashMap::new();
     let mut bigram_support: HashMap<(i64, i64), usize> = HashMap::new();
 
     for sequence in samples {
-        let mut trigrams: HashSet<(i64, i64, i64)> = HashSet::new();
-        let mut bigrams: HashSet<(i64, i64)> = HashSet::new();
+        if mode == "document" {
+            let mut trigrams: HashSet<(i64, i64, i64)> = HashSet::new();
+            let mut bigrams: HashSet<(i64, i64)> = HashSet::new();
 
-        if sequence.len() >= 3 {
-            for window in sequence.windows(3) {
-                trigrams.insert((window[0], window[1], window[2]));
+            if sequence.len() >= 3 {
+                for window in sequence.windows(3) {
+                    trigrams.insert((window[0], window[1], window[2]));
+                }
             }
-        }
-        if sequence.len() >= 2 {
-            for window in sequence.windows(2) {
-                bigrams.insert((window[0], window[1]));
+            if sequence.len() >= 2 {
+                for window in sequence.windows(2) {
+                    bigrams.insert((window[0], window[1]));
+                }
             }
-        }
 
-        for trigram in trigrams {
-            *trigram_support.entry(trigram).or_insert(0) += 1;
-        }
-        for bigram in bigrams {
-            *bigram_support.entry(bigram).or_insert(0) += 1;
+            for trigram in trigrams {
+                *trigram_support.entry(trigram).or_insert(0) += 1;
+            }
+            for bigram in bigrams {
+                *bigram_support.entry(bigram).or_insert(0) += 1;
+            }
+        } else {
+            let mut tri_counts: HashMap<(i64, i64, i64), usize> = HashMap::new();
+            let mut bi_counts: HashMap<(i64, i64), usize> = HashMap::new();
+            if sequence.len() >= 3 {
+                for window in sequence.windows(3) {
+                    *tri_counts.entry((window[0], window[1], window[2])).or_insert(0) += 1;
+                }
+            }
+            if sequence.len() >= 2 {
+                for window in sequence.windows(2) {
+                    *bi_counts.entry((window[0], window[1])).or_insert(0) += 1;
+                }
+            }
+            for (key, cnt) in tri_counts {
+                *trigram_support.entry(key).or_insert(0) += cnt;
+            }
+            for (key, cnt) in bi_counts {
+                *bigram_support.entry(key).or_insert(0) += cnt;
+            }
         }
     }
 
@@ -393,6 +422,22 @@ mod tests {
             (actual - expected).abs() < 1e-9,
             "expected {expected}, got {actual}"
         );
+    }
+
+    #[test]
+    fn mine_pattern_counts_document_vs_frequency() {
+        let samples = vec![vec![51, 51, 51], vec![61, 51, 51]];
+        let (_, doc_bi) = mine_pattern_counts(samples.clone(), 1, Some("document")).unwrap();
+        let (freq_tri, freq_bi) = mine_pattern_counts(samples, 1, Some("frequency")).unwrap();
+
+        let doc_51_51 = doc_bi.iter().find(|r| r.0 == 51 && r.1 == 51).map(|r| r.2);
+        let freq_51_51 = freq_bi.iter().find(|r| r.0 == 51 && r.1 == 51).map(|r| r.2);
+        assert_eq!(doc_51_51, Some(2));
+        assert_eq!(freq_51_51, Some(3));
+
+        let freq_51_51_51 = freq_tri.iter().find(|r| r.0 == 51 && r.1 == 51 && r.2 == 51).map(|r| r.3);
+        assert_eq!(freq_51_51_51, Some(1));
+        assert!(mine_pattern_counts(vec![vec![1, 2]], 1, Some("bad")).is_err());
     }
 
     #[test]

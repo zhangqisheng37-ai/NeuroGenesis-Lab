@@ -75,7 +75,7 @@ def select_rescued_indices(
     if deficit <= 0 or len(dead_indices) == 0:
         return np.empty(0, dtype=dead_indices.dtype)
     ordered = dead_indices[np.argsort(-energies[dead_indices])]
-    return ordered[:deficit]
+    return np.asarray(ordered[:deficit], dtype=dead_indices.dtype)
 
 
 def can_reproduce(energy: float, threshold: float) -> bool:
@@ -102,7 +102,7 @@ def reproduction_mask(alive: np.ndarray, energy: np.ndarray, threshold: float) -
     Returns:
         布尔掩码数组，标记可繁殖的神经元。
     """
-    return alive & (energy >= threshold)
+    return np.asarray(alive & (energy >= threshold), dtype=np.bool_)
 
 
 def child_energy(parent_energy: float, share: float) -> float:
